@@ -12,6 +12,7 @@ None. Next action is the v0.1.0 tag after milestone review.
 - `M2` (`feat/m2-bubbletea`, PR #3): `T06` independent Bubble Tea v2 adapter sub-module (`charm.land/bubbletea/v2 v2.2.0`) + basic example, `T06T` headless `-race` integration tests.
 - `M3` (`feat/m3-effects`, PR #4): `T07` `Wipe`/`Slide`, `T08` `Decrypt`/`Rain`, `T09` `Waves`/`ColorShift`, `T09T` cross-effect conformance matrix + golden fixtures + `TestEffectsZeroAlloc`, `T10` all-effect 80×24 & 200×60 benchmark calibration + pprof audit (`0 allocs/op`, 0 placeholders in `docs/PERF-BUDGETS.md`).
 - `M4`: `T11` native fuzz targets (`Target`, ANSI render, player lifecycle) + end-to-end degraded-mode tests for `NO_COLOR`, `REDUCED_MOTION`, and `TERM=dumb`; `T12` README, `CHANGELOG.md`, `LICENSES/`, and runnable godoc examples for core, effects, and the Bubble Tea adapter.
+- `M5` (`feat/m5-tte-catalog`): full 38-effect catalog; 31 TTE-inspired effects wired into the conformance matrix, zero-allocation checks, 80x24 and 200x60 benchmarks, degraded-mode tests, README, and `CHANGELOG.md`.
 
 ## Next
 - Tag `v0.1.0`.

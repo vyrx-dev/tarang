@@ -65,7 +65,7 @@ func (a app) View() tea.View { return tea.NewView(a.banner.View()) }
 
 ## Effects
 
-All seven effects are deterministic for a given seed and render the complete target text once done.
+All 38 effects are deterministic for a given seed and render the complete target text once done.
 
 | Effect | Description | Options (default) |
 |---|---|---|
@@ -76,6 +76,37 @@ All seven effects are deterministic for a given seed and render the complete tar
 | `Rain` | Drops glyphs from the top edge into target cells | `WithRainDuration` (1200ms), `WithRainEase` (`ease.OutQuad`), `WithRainDropColor` (cyan), `WithRainGradient` |
 | `Waves` | Sinusoidal block-wave crest sweeps across the text | `WithWavesDuration` (1200ms), `WithWavesCount` (2), `WithWavesWaveGradient`, `WithWavesGradient` |
 | `ColorShift` | Moving gradient wave across static glyphs | `WithColorShiftDuration` (1500ms), `WithColorShiftLoop` (false), `WithColorShiftDirection` (`LeftToRight`), `WithColorShiftGradient` |
+| `Beams` | Sweeps staggered horizontal and vertical light beams across the text | `WithBeamsDuration` (1400ms), `WithBeamsGradient`, `WithBeamsColor` |
+| `BinaryPath` | Sends 0/1 bit streams along Manhattan paths into each glyph | `WithBinaryPathDuration` (1600ms), `WithBinaryPathGradient`, `WithBinaryPathBitColor` |
+| `Blackhole` | Scatters text into stars, forms an event horizon, then explodes glyphs home | `WithBlackholeDuration` (1900ms), `WithBlackholeGradient`, `WithBlackholeStarColor` |
+| `BouncyBalls` | Drops glyphs as bouncing balls that morph back on landing | `WithBouncyBallsDuration` (1400ms), `WithBouncyBallsGradient`, `WithBouncyBallsSymbol` (`'●'`) |
+| `Bubbles` | Floats text in drifting bubble rings and pops them in turn | `WithBubblesDuration` (1700ms), `WithBubblesGradient`, `WithBubblesCount` (4) |
+| `Burn` | Ignites text from the bottom and cools glyphs back into place | `WithBurnDuration` (1600ms), `WithBurnGradient`, `WithBurnFlameGradient` |
+| `Crumble` | Dissolves text into dust, vacuums it upward, and streams it back | `WithCrumbleDuration` (1800ms), `WithCrumbleGradient` |
+| `ErrorCorrect` | Starts with glyph pairs swapped, then slides and flashes them home | `WithErrorCorrectDuration` (1600ms), `WithErrorCorrectGradient`, `WithErrorCorrectSwapRatio` (0.35), `WithErrorCorrectErrorColor`, `WithErrorCorrectFixedColor` |
+| `Expand` | Grows glyphs outward from the canvas center | `WithExpandDuration` (1100ms), `WithExpandEase` (`ease.OutCubic`), `WithExpandGradient` |
+| `Fireworks` | Launches shells that burst near glyph clusters and settle them | `WithFireworksDuration` (1800ms), `WithFireworksGradient`, `WithFireworksShells` (4) |
+| `Highlight` | Sweeps a specular band across text drawn in its final gradient | `WithHighlightDuration` (1200ms), `WithHighlightGradient`, `WithHighlightColor`, `WithHighlightDirection` (`Diagonal`), `WithHighlightWidth` (0.22) |
+| `LaserEtch` | Etches glyphs row by row with a laser beam | `WithLaserEtchDuration` (1600ms), `WithLaserEtchGradient`, `WithLaserEtchBeamColor` |
+| `Matrix` | Falling digital rain resolves into the target text | `WithMatrixDuration` (1800ms), `WithMatrixGradient`, `WithMatrixRainColor`, `WithMatrixHeadColor` |
+| `MiddleOut` | Expands glyphs from the canvas center in two phases | `WithMiddleOutDuration` (1300ms), `WithMiddleOutEase` (`ease.InOutCubic`), `WithMiddleOutGradient`, `WithMiddleOutVertical` |
+| `OrbitingVolley` | Fires glyphs inward from four perimeter launchers | `WithOrbitingVolleyDuration` (1800ms), `WithOrbitingVolleyGradient`, `WithOrbitingVolleyLauncherColor` |
+| `Overflow` | Scrolls shuffled rows upward before settling the real rows | `WithOverflowDuration` (1500ms), `WithOverflowGradient`, `WithOverflowCycles` (3) |
+| `Pour` | Slides glyphs in from outside the canvas in a serpentine sweep | `WithPourDuration` (1400ms), `WithPourDirection` (`TopToBottom`), `WithPourEase` (`ease.OutQuad`), `WithPourGradient` |
+| `Print` | Types text line by line like a dot-matrix printer | `WithPrintDuration` (1400ms), `WithPrintGradient`, `WithPrintHead` (`'█'`) |
+| `RandomSequence` | Reveals glyphs in a seeded random order | `WithRandomSequenceDuration` (1100ms), `WithRandomSequenceGradient`, `WithRandomSequenceHighlight` |
+| `Rings` | Disperses glyphs into concentric rings that spin and release | `WithRingsDuration` (1800ms), `WithRingsGradient`, `WithRingsCount` (3) |
+| `Scattered` | Starts glyphs at seeded random cells and converges them home | `WithScatteredDuration` (1300ms), `WithScatteredEase` (`ease.OutBack`), `WithScatteredGradient` |
+| `Slice` | Splits text in two halves and slides them together from opposite edges | `WithSliceDuration` (1100ms), `WithSliceDirection` (`LeftToRight`), `WithSliceEase` (`ease.OutCubic`), `WithSliceGradient` |
+| `Smoke` | Expands a smoke front from a seeded origin, revealing glyphs | `WithSmokeDuration` (1600ms), `WithSmokeGradient`, `WithSmokeColor` |
+| `Spotlights` | Roams soft circular lights over dimmed text | `WithSpotlightsDuration` (1800ms), `WithSpotlightsGradient`, `WithSpotlightsCount` (3) |
+| `Spray` | Fires glyphs from a single edge nozzle along curved arcs | `WithSprayDuration` (1300ms), `WithSprayGradient`, `WithSprayEase` (`ease.OutCubic`), `WithSprayDirection` (`LeftToRight`) |
+| `Swarm` | Flies text in as small swarms that peel glyphs off | `WithSwarmDuration` (1600ms), `WithSwarmGradient`, `WithSwarmColor` |
+| `Sweep` | Reveals text in two passes with a directional sweep | `WithSweepDuration` (1400ms), `WithSweepGradient`, `WithSweepDirection` (`LeftToRight`) |
+| `SynthGrid` | Expands a synthwave wireframe grid that dissolves into text | `WithSynthGridDuration` (1700ms), `WithSynthGridGradient`, `WithSynthGridGridColor` |
+| `Thunderstorm` | Dims text under rain, then strikes it with lightning | `WithThunderstormDuration` (1800ms), `WithThunderstormGradient`, `WithThunderstormBoltColor`, `WithThunderstormRainColor` |
+| `Unstable` | Jitters glyphs, explodes them outward, then pulls them home | `WithUnstableDuration` (1700ms), `WithUnstableGradient`, `WithUnstableColor` |
+| `VHSTape` | Plays text back like an old tape with tracking glitches and snow | `WithVHSTapeDuration` (1600ms), `WithVHSTapeGradient`, `WithVHSTapeGlitchColor` |
 
 `Sequence` plays effects back-to-back; `Parallel` runs them concurrently and composites non-empty cells in argument order. The full option list is in [docs/API.md](docs/API.md).
 
@@ -147,7 +178,7 @@ Options apply left to right, so `tarang.New(text, fx, tarang.FromEnv(), tarang.W
 
 ## Performance
 
-After `Init`/`New`, all seven effects measure `0 B/op` and `0 allocs/op` at both 80x24 and 200x60 on the reference hardware. The slowest effect, `ColorShift`, takes about 144 microseconds per step at 80x24 and 803 microseconds at 200x60. A clean `Player.View()` is a cached string return. Budgets, per-effect baselines, and the measurement protocol are in [docs/PERF-BUDGETS.md](docs/PERF-BUDGETS.md).
+After `Init`/`New`, all 38 effects measure `0 B/op` and `0 allocs/op` at both 80x24 and 200x60 on the reference hardware. The slowest effect, `BinaryPath`, takes about 360 microseconds per step at 80x24 and 1.3 milliseconds at 200x60. A clean `Player.View()` is a cached string return. Budgets, per-effect baselines, and the measurement protocol are in [docs/PERF-BUDGETS.md](docs/PERF-BUDGETS.md).
 
 ## Credits and licenses
 

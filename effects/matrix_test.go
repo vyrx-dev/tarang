@@ -39,6 +39,37 @@ func matrixEffects() []effectCase {
 		{"colorshift", func() tarang.Effect {
 			return effects.ColorShift(effects.WithColorShiftLoop(false))
 		}},
+		{"beams", func() tarang.Effect { return effects.Beams() }},
+		{"binarypath", func() tarang.Effect { return effects.BinaryPath() }},
+		{"blackhole", func() tarang.Effect { return effects.Blackhole() }},
+		{"bouncyballs", func() tarang.Effect { return effects.BouncyBalls() }},
+		{"bubbles", func() tarang.Effect { return effects.Bubbles() }},
+		{"burn", func() tarang.Effect { return effects.Burn() }},
+		{"crumble", func() tarang.Effect { return effects.Crumble() }},
+		{"errorcorrect", func() tarang.Effect { return effects.ErrorCorrect() }},
+		{"expand", func() tarang.Effect { return effects.Expand() }},
+		{"fireworks", func() tarang.Effect { return effects.Fireworks() }},
+		{"highlight", func() tarang.Effect { return effects.Highlight() }},
+		{"laseretch", func() tarang.Effect { return effects.LaserEtch() }},
+		{"matrix", func() tarang.Effect { return effects.Matrix() }},
+		{"middleout", func() tarang.Effect { return effects.MiddleOut() }},
+		{"orbitingvolley", func() tarang.Effect { return effects.OrbitingVolley() }},
+		{"overflow", func() tarang.Effect { return effects.Overflow() }},
+		{"pour", func() tarang.Effect { return effects.Pour() }},
+		{"print", func() tarang.Effect { return effects.Print() }},
+		{"randomsequence", func() tarang.Effect { return effects.RandomSequence() }},
+		{"rings", func() tarang.Effect { return effects.Rings() }},
+		{"scattered", func() tarang.Effect { return effects.Scattered() }},
+		{"slice", func() tarang.Effect { return effects.Slice() }},
+		{"smoke", func() tarang.Effect { return effects.Smoke() }},
+		{"spotlights", func() tarang.Effect { return effects.Spotlights() }},
+		{"spray", func() tarang.Effect { return effects.Spray() }},
+		{"swarm", func() tarang.Effect { return effects.Swarm() }},
+		{"sweep", func() tarang.Effect { return effects.Sweep() }},
+		{"synthgrid", func() tarang.Effect { return effects.SynthGrid() }},
+		{"thunderstorm", func() tarang.Effect { return effects.Thunderstorm() }},
+		{"unstable", func() tarang.Effect { return effects.Unstable() }},
+		{"vhstape", func() tarang.Effect { return effects.VHSTape() }},
 	}
 }
 
@@ -271,8 +302,9 @@ func TestEffectMatrix(t *testing.T) {
 	})
 }
 
-// buildMatrixGolden renders the shared t=0/500/1000/1500ms timeline for every
-// effect. All finite effects finish at or before 1500ms.
+// buildMatrixGolden renders the shared t=0/500/1000/1500/2000ms timeline for
+// every effect. All finite effects finish at or before 2000ms; the longest
+// default duration is Blackhole's 1900ms.
 func buildMatrixGolden(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
@@ -280,7 +312,7 @@ func buildMatrixGolden(t *testing.T) string {
 	for _, tc := range matrixEffects() {
 		p := newMatrixPlayer(matrixText, tc.new(), tarang.WithMaxStep(2*time.Second))
 		elapsed := time.Duration(0)
-		for _, advance := range []time.Duration{0, 500 * time.Millisecond, 500 * time.Millisecond, 500 * time.Millisecond} {
+		for _, advance := range []time.Duration{0, 500 * time.Millisecond, 500 * time.Millisecond, 500 * time.Millisecond, 500 * time.Millisecond} {
 			if advance > 0 {
 				p.Advance(advance)
 				elapsed += advance

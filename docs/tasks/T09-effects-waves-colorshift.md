@@ -30,7 +30,7 @@ Implement clean-room `Waves` (Tarang's signature wave effect) and `ColorShift` (
        - If `p == 1`: draw final `g` with `Style{FG: fc}`.
        - Else compute `local := (p*(1+window) - colNorm[i]) / window`.
        - If `local <= 0`: glyph not reached yet (stays space).
-       - Else if `local < 1`: compute crest `amp := 0.5 * (1 - math.Cos(2*math.Pi*float64(count)*local))`; map `amp in [0, 1]` to index `idx := min(6, int(amp*7))`; draw `waveSymbols[idx]` at `(g.X, g.Y)` with `Style{FG: waveGradient.At(local)}` (or zero `Style{}` if `waveGradient.Empty()`).
+       - Else if `local < 1`: compute crest `amp := 0.5 * (1 - math.Cos(2*math.Pi*float64(count)*local))`; map `amp in [0, 1]` to index `idx := min(6, int(amp*7))`; draw `waveSymbols[idx]` at `(g.X, g.Y)` with `Style{FG: waveGradient.At(local)}` (or zero `Style{}` if `len(waveGradient.Stops) == 0`).
        - Else (`local >= 1`): draw final `g` with `Style{FG: fc}`.
      - Done when `elapsed >= duration`.
 2. **`ColorShift`**:
@@ -41,7 +41,7 @@ Implement clean-room `Waves` (Tarang's signature wave effect) and `ColorShift` (
      - Advance `elapsed += dt`.
      - If `loop`: `phase = math.Mod(float64(elapsed)/float64(duration), 1.0)`, `done = false` (never finishes!).
      - If `!loop`: `phase = clamp(float64(elapsed)/float64(duration), 0, 1)`, `done = elapsed >= duration`.
-     - Clear `dst`. For each glyph, sample cyclic position `u := math.Mod(coord[i]+phase, 1.0)` (if `!loop && done`, sample exact `coord[i]` so final static gradient is deterministic), draw `g` with `Style{FG: gradient.At(u)}` (or zero `Style{}` if `gradient.Empty()`).
+     - Clear `dst`. For each glyph, sample cyclic position `u := math.Mod(coord[i]+phase, 1.0)` (if `!loop && done`, sample exact `coord[i]` so final static gradient is deterministic), draw `g` with `Style{FG: gradient.At(u)}` (or zero `Style{}` if `len(gradient.Stops) == 0`).
 
 ## Acceptance tests
 ```go

@@ -21,7 +21,7 @@ Implement shared `effects` helpers, the `Typewriter` effect (completing the firs
 ## Behavior
 1. `defaultGradient()` returns `tarang.NewGradient(tarang.MustHex("#38bdf8"), tarang.MustHex("#818cf8"), tarang.MustHex("#f472b6"))`.
 2. `dirNorm(x, y, w, h, dir)` maps coordinates to `[0, 1]`: `LeftToRight` = `float64(x)/float64(max(1, w-1))`, `RightToLeft` = `1 - LeftToRight`, `TopToBottom` = `float64(y)/float64(max(1, h-1))`, `BottomToTop` = `1 - TopToBottom`, `Diagonal` = `float64(x+y)/float64(max(1, w+h-2))` (clamped to `[0, 1]`).
-3. `finalColor(g, x, y, w, h, dir)`: if `g.Empty()`, return zero `tarang.Color{}` (so `tarang.Style{FG: c}` is unstyled); else return `g.At(dirNorm(x, y, w, h, dir))`.
+3. `finalColor(g, x, y, w, h, dir)`: if `len(g.Stops) == 0`, return zero `tarang.Color{}` (so `tarang.Style{FG: c}` is unstyled); else return `g.At(dirNorm(x, y, w, h, dir))`.
 4. `newRNG(seed)` returns `rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))`.
 5. `Typewriter` defaults: `duration = 800 * time.Millisecond`, `cursor = '▌'`, `gradient = defaultGradient()`.
 6. `WithTypewriterDuration(d)`: ignore `d <= 0`. `WithTypewriterCursor(r)`: `0` disables cursor. `WithTypewriterGradient(g)`: empty gradient falls back to unstyled glyphs.

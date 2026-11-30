@@ -26,7 +26,7 @@ Implement clean-room `Decrypt` and `Rain` effects in `effects/` using seeded `ma
    - In `Step(dt, dst)`:
      - If `len(target.Glyphs) == 0`: clear `dst`, mark `done = true`, return `(true, true)` on first call and `(false, true)` thereafter.
      - Advance `elapsed += dt` and `scrambleAccum += dt`. While `scrambleAccum >= rate`, subtract `rate` and assign `curSym[i] = symbols[scrambleRNG.IntN(len(symbols))]` for each unlocked glyph (`elapsed < lockAt[i]`).
-     - Clear `dst`: unlocked glyphs draw `curSym[i]` with `Style{FG: RGB(100, 120, 140)}` (or zero `Style{}` if `gradient.Empty()`) at `(g.X, g.Y)` width 1; locked glyphs (`elapsed >= lockAt[i]`) draw target `g` with `Style{FG: finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)}`.
+     - Clear `dst`: unlocked glyphs draw `curSym[i]` with `Style{FG: RGB(100, 120, 140)}` (or zero `Style{}` if `len(gradient.Stops) == 0`) at `(g.X, g.Y)` width 1; locked glyphs (`elapsed >= lockAt[i]`) draw target `g` with `Style{FG: finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)}`.
      - Set `done = elapsed >= duration` and return `(true, done)`.
 2. **`Rain`**:
    - Defaults: `duration = 1200ms`, `easeFn = ease.OutQuad`, `dropColor = tarang.MustHex("#38bdf8")`, `gradient = defaultGradient()`. Ignore `duration <= 0` or `easeFn == nil`.
@@ -36,7 +36,7 @@ Implement clean-room `Decrypt` and `Rain` effects in `effects/` using seeded `ma
      - Advance `elapsed += dt`; clear `dst`. For each glyph:
        - `fc := finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)`.
        - If `elapsed < delay[i]`: not spawned yet.
-       - Else if `elapsed < delay[i]+fallDur[i]`: `t := easeFn(float64(elapsed-delay[i]) / float64(fallDur[i]))`; `y := int(math.Round(-1 + t*float64(g.Y+1)))`; color is `dropColor` if `gradient.Empty()` else `dropColor.Lerp(fc, t)`; draw `'|'` (or `g` once `t > 0.8`) at `(g.X, y)` with `Style{FG: color}`.
+       - Else if `elapsed < delay[i]+fallDur[i]`: `t := easeFn(float64(elapsed-delay[i]) / float64(fallDur[i]))`; `y := int(math.Round(-1 + t*float64(g.Y+1)))`; color is `dropColor` if `len(gradient.Stops) == 0` else `dropColor.Lerp(fc, t)`; draw `'|'` (or `g` once `t > 0.8`) at `(g.X, y)` with `Style{FG: color}`.
        - Else: draw final `g` at `(g.X, g.Y)` with `Style{FG: fc}`.
      - Set `done = elapsed >= duration` and return `(true, done)`. `Reset()` resets `elapsed = 0`, `done = false` without reallocating.
 

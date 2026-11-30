@@ -23,7 +23,7 @@ Implement clean-room `Wipe` and `Slide` effects in `effects/` with zero steady-s
    - Defaults: `duration = 800ms`, `dir = LeftToRight`, `easeFn = ease.InOutQuad`, `gradient = defaultGradient()`. Ignore `duration <= 0` or `easeFn == nil`.
    - In `Init`, precompute `norm[i] = dirNorm(g.X, g.Y, target.Width, target.Height, dir)` for every glyph `g`.
    - If `len(target.Glyphs) == 0`, `Step` clears `dst` and returns `(true, true)` on first call (`(false, true)` thereafter).
-   - In `Step(dt, dst)`: `p := easeFn(clamp(elapsed/duration, 0, 1))`; clear `dst`; for each glyph with `norm[i] <= p`, compute edge highlight factor `edge := clamp((p - norm[i]) / 0.15, 0, 1)`, `fc := finalColor(gradient, g.X, g.Y, target.Width, target.Height, dir)`, blend `RGB(255,255,255).Lerp(fc, edge)` (or zero `Style{}` if `gradient.Empty()`), draw glyph at `(g.X, g.Y)`. Done when `elapsed >= duration` (all glyphs rendered with exact `fc`).
+   - In `Step(dt, dst)`: `p := easeFn(clamp(elapsed/duration, 0, 1))`; clear `dst`; for each glyph with `norm[i] <= p`, compute edge highlight factor `edge := clamp((p - norm[i]) / 0.15, 0, 1)`, `fc := finalColor(gradient, g.X, g.Y, target.Width, target.Height, dir)`, blend `RGB(255,255,255).Lerp(fc, edge)` (or zero `Style{}` if `len(gradient.Stops) == 0`), draw glyph at `(g.X, g.Y)`. Done when `elapsed >= duration` (all glyphs rendered with exact `fc`).
 2. **`Slide`**:
    - Defaults: `duration = 900ms`, `dir = LeftToRight`, `easeFn = ease.OutCubic`, `stagger = 40ms`, `gradient = defaultGradient()`. Ignore `duration <= 0`, `stagger < 0`, or `easeFn == nil`.
    - If `len(target.Glyphs) == 0`, `Step` clears `dst` and returns `(true, true)` on first call (`(false, true)` thereafter).

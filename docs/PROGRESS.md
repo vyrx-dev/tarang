@@ -1,19 +1,21 @@
 # Tarang Progress
 
 ## Phase
-M1–M3 complete (PRs #1–#4 open). Starting M4 hardening & v0.1 release (`T11` → `T12`).
+M1–M4 complete. v0.1.0 implementation, hardening, and release documentation are in place.
 
 ## Current Task
-Next up: `T11` (`docs/tasks/T11-hardening-fuzz.md`) — Fuzzing, degraded-mode E2E, and allocation hardening.
+None. Next action is the v0.1.0 tag after milestone review.
 
 ## Done
 - Architecture & task pack (`docs/architecture`, PR #1): R01–R10, ADR 0001–0007, `ARCHITECTURE.md`, `API.md`, `PERF-BUDGETS.md`, OpenCode V2 harness, 17 tasks (`T00`–`T12`).
 - `M1` (`feat/m1-core`, PR #2, CI 4/4 green): `T00` tooling, `T01` color/style/ease, `T02` target/frame, `T03` Sequence/Parallel, `T04` Player/env, `T05` Typewriter + standalone example, `T05T` black-box tests, `T05P` M1 perf audit.
 - `M2` (`feat/m2-bubbletea`, PR #3): `T06` independent Bubble Tea v2 adapter sub-module (`charm.land/bubbletea/v2 v2.2.0`) + basic example, `T06T` headless `-race` integration tests.
 - `M3` (`feat/m3-effects`, PR #4): `T07` `Wipe`/`Slide`, `T08` `Decrypt`/`Rain`, `T09` `Waves`/`ColorShift`, `T09T` cross-effect conformance matrix + golden fixtures + `TestEffectsZeroAlloc`, `T10` all-effect 80×24 & 200×60 benchmark calibration + pprof audit (`0 allocs/op`, 0 placeholders in `docs/PERF-BUDGETS.md`).
+- `M4`: `T11` native fuzz targets (`Target`, ANSI render, player lifecycle) + end-to-end degraded-mode tests for `NO_COLOR`, `REDUCED_MOTION`, and `TERM=dumb`; `T12` README, `CHANGELOG.md`, `LICENSES/`, and runnable godoc examples for core, effects, and the Bubble Tea adapter.
 
 ## Next
-- `M4`: `T11` (fuzzing + degraded E2E) → `T12` (README, `LICENSES/`, godoc examples, CHANGELOG)
+- Tag `v0.1.0`.
+- v0.2 candidates: dedicated `tcell`/`tview` adapters after the `tcell/v2` vs `tcell/v3` split settles.
 
 ## Blockers
 None.

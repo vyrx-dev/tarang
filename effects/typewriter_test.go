@@ -250,11 +250,12 @@ func TestTypewriterEdgeCases(t *testing.T) {
 	})
 }
 
-func BenchmarkTypewriter80x24(b *testing.B) {
-	line := strings.Repeat("x", 80)
-	text := strings.Repeat(line+"\n", 23) + line
-	p := tarang.New(text, effects.Typewriter(), tarang.WithSize(80, 24))
-	buf := make([]byte, 0, 64*1024)
+func benchmarkTypewriter(b *testing.B, width, height int) {
+	b.Helper()
+	line := strings.Repeat("x", width)
+	text := strings.Repeat(line+"\n", height-1) + line
+	p := tarang.New(text, effects.Typewriter(), tarang.WithSize(width, height))
+	buf := make([]byte, 0, 1<<20)
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -262,4 +263,12 @@ func BenchmarkTypewriter80x24(b *testing.B) {
 		p.Advance(33 * time.Millisecond)
 		buf = p.AppendANSI(buf[:0])
 	}
+}
+
+func BenchmarkTypewriter80x24(b *testing.B) {
+	benchmarkTypewriter(b, 80, 24)
+}
+
+func BenchmarkTypewriter200x60(b *testing.B) {
+	benchmarkTypewriter(b, 200, 60)
 }

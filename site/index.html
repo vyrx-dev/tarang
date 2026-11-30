@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
   <meta name="description" content="Zero-allocation Go animation library for terminal UIs with 38 built-in effects and a Bubble Tea v2 adapter.">
   <meta name="author" content="Amit">
   <meta name="robots" content="index, follow">
-  <meta name="theme-color" content="#0c0c0e">
+  <meta name="theme-color" content="#0c0c0e" id="meta-theme-color">
   <link rel="canonical" href="https://vyrx-dev.github.io/tarang/">
   <link rel="author" href="https://heyamit.dev">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -26,6 +26,18 @@
   <meta name="twitter:title" content="Tarang — Animation library for terminal UIs">
   <meta name="twitter:description" content="Zero-allocation Go animation library for terminal UIs with 38 built-in effects and a Bubble Tea v2 adapter.">
   <meta name="twitter:image" content="https://vyrx-dev.github.io/tarang/og.png">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("tarang-theme");
+        var theme = saved === "light" || saved === "dark" ? saved : "dark";
+        document.documentElement.dataset.theme = theme;
+        var m = document.getElementById("meta-theme-color");
+        if (m) m.setAttribute("content", theme === "light" ? "#fafafa" : "#0c0c0e");
+      } catch (e) {}
+    })();
+  </script>
 
   <script type="application/ld+json">
   {
@@ -50,6 +62,9 @@
   }
   </script>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/asciinema-player@3.9.0/dist/bundle/asciinema-player.min.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -57,26 +72,28 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="topbar-left">
-        <a class="brand" href="#showcase" aria-label="Tarang home">
-          <img src="banner.svg" alt="Tarang" width="112" height="22">
-        </a>
+        <a class="brand" href="#showcase" aria-label="Tarang home">tarang</a>
         <nav class="section-tabs" aria-label="Primary">
           <a href="#showcase" class="section-tab" data-section="showcase">Showcase</a>
           <a href="#docs" class="section-tab" data-section="docs">Docs</a>
         </nav>
       </div>
       <div class="topbar-right">
-        <a class="nav-link nav-link-icon" href="https://github.com/vyrx-dev/tarang" target="_blank" rel="noopener" aria-label="Source code on GitHub">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <a class="nav-action" href="https://github.com/vyrx-dev/tarang" target="_blank" rel="noopener" aria-label="Source code on GitHub">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
           </svg>
-          <span>GitHub</span>
+          <span class="nav-action-label">GitHub</span>
         </a>
-        <button type="button" class="sponsor-trigger" id="sponsor-open" hidden>
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 13.7C7.7 13.7 7.4 13.6 7.2 13.4C4.2 10.9 1.8 8.7 1.8 5.7C1.8 3.6 3.4 2 5.4 2C6.5 2 7.4 2.5 8 3.3C8.6 2.5 9.5 2 10.6 2C12.6 2 14.2 3.6 14.2 5.7C14.2 8.7 11.8 10.9 8.8 13.4C8.6 13.6 8.3 13.7 8 13.7Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        <button type="button" class="nav-action" id="sponsor-open" hidden>Sponsor</button>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light theme" title="Toggle theme">
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3"/>
+            <path d="M8 1.5V3M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>
           </svg>
-          <span>Sponsor</span>
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M13.4 10.1A5.6 5.6 0 0 1 5.9 2.6 5.8 5.8 0 1 0 13.4 10.1Z"/>
+          </svg>
         </button>
       </div>
     </div>
@@ -86,91 +103,86 @@
     <!-- SECTION 1: SHOWCASE -->
     <section id="view-showcase" class="view" aria-label="Effect showcase">
       <div class="container">
-        <div class="intro">
-          <div class="intro-copy">
-            <h1 class="intro-title">
-              <img src="banner.svg" alt="Tarang" class="hero-wordmark" width="230" height="46">
-            </h1>
-            <p class="intro-lead">Animation library for terminal UIs. Host-owned clock, zero allocations per frame, 38 effects.</p>
-            <div class="intro-meta">
-              <span>Go 1.24+</span>
-              <span class="dot" aria-hidden="true">·</span>
-              <span>Bubble Tea v2</span>
-              <span class="dot" aria-hidden="true">·</span>
-              <span>MIT</span>
-              <span class="dot" aria-hidden="true">·</span>
-              <a href="#docs/integration">Read integration guide</a>
-            </div>
+        <header class="hero">
+          <h1 class="hero-title">Tarang</h1>
+          <p class="hero-lead">Animation library for terminal UIs. Host-owned clock, zero allocations per frame.</p>
+
+          <div class="install-bar">
+            <code id="install-cmd">go get github.com/vyrx-dev/tarang</code>
+            <button type="button" class="ghost-btn" data-copy="go get github.com/vyrx-dev/tarang" aria-label="Copy install command">Copy</button>
           </div>
 
-          <div class="install-box">
-            <div class="install-label">Install</div>
-            <div class="install-row">
-              <code id="install-cmd">go get github.com/vyrx-dev/tarang</code>
-              <button type="button" class="copy-btn" data-copy="go get github.com/vyrx-dev/tarang" aria-label="Copy install command">Copy</button>
-            </div>
-          </div>
-        </div>
+          <p class="hero-meta">
+            <span>38 effects</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>Go 1.24+</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span>Bubble Tea v2</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <a href="#docs/integration">Integration guide</a>
+          </p>
+        </header>
 
         <!-- Featured Cinema Stage -->
-        <div class="stage-shell">
-          <div class="stage-bar">
-            <div class="stage-info">
+        <section class="stage-section" aria-label="Featured preview">
+          <div class="stage-meta-row">
+            <div class="stage-heading">
               <span class="stage-title" id="stage-title">Beams</span>
               <span class="stage-cat" id="stage-cat">Light &amp; Sweeps</span>
             </div>
             <div class="stage-controls">
-              <button type="button" class="icon-btn" id="stage-prev" title="Previous effect (←)" aria-label="Previous effect">←</button>
-              <button type="button" class="icon-btn" id="stage-replay" title="Replay (R)" aria-label="Replay effect">Replay</button>
-              <button type="button" class="icon-btn" id="stage-next" title="Next effect (→)" aria-label="Next effect">→</button>
+              <button type="button" class="ghost-btn" id="stage-prev" title="Previous effect (←)" aria-label="Previous effect">←</button>
+              <button type="button" class="ghost-btn" id="stage-replay" title="Replay (R)" aria-label="Replay effect">Replay</button>
+              <button type="button" class="ghost-btn" id="stage-next" title="Next effect (→)" aria-label="Next effect">→</button>
             </div>
           </div>
 
-          <div class="stage-player-wrap" id="stage-player" aria-live="polite">
-            <div class="terminal-skeleton">Loading recording…</div>
+          <div class="stage-frame">
+            <div class="stage-player-wrap" id="stage-player" aria-live="polite">
+              <div class="terminal-skeleton">Loading recording…</div>
+            </div>
           </div>
 
-          <div class="stage-foot">
+          <div class="stage-caption-row">
             <p class="stage-summary" id="stage-summary"></p>
-            <div class="snippet-row">
+            <div class="snippet-inline">
               <code id="stage-snippet"></code>
-              <button type="button" class="copy-btn" id="stage-copy">Copy</button>
+              <button type="button" class="ghost-btn" id="stage-copy">Copy</button>
             </div>
           </div>
 
           <div class="featured-strip" id="featured-strip" role="list" aria-label="Featured effects"></div>
-        </div>
+        </section>
 
         <!-- Full 38-Effect Gallery -->
-        <div class="catalog-head">
-          <div class="catalog-title-row">
-            <h2>All effects</h2>
-            <span class="catalog-count" id="catalog-count">38</span>
+        <section class="catalog-section" aria-label="All effects">
+          <div class="catalog-head">
+            <div class="catalog-title-row">
+              <h2>Effects</h2>
+              <span class="catalog-count" id="catalog-count">38</span>
+            </div>
+            <label class="search-wrap" aria-label="Filter effects">
+              <input type="search" id="effect-search" placeholder="Filter effects…" autocomplete="off" spellcheck="false">
+              <kbd aria-hidden="true">/</kbd>
+            </label>
           </div>
-          <label class="search-wrap" aria-label="Filter effects">
-            <input type="search" id="effect-search" placeholder="Filter effects…" autocomplete="off" spellcheck="false">
-            <kbd aria-hidden="true">/</kbd>
-          </label>
-        </div>
 
-        <div class="filter-bar" id="filter-bar" role="tablist" aria-label="Effect categories"></div>
+          <div class="filter-bar" id="filter-bar" role="tablist" aria-label="Effect categories"></div>
 
-        <div class="gallery-grid" id="gallery-grid"></div>
-        <p class="empty-state" id="empty-state" hidden>No effects match your filter.</p>
+          <div class="gallery-grid" id="gallery-grid"></div>
+          <p class="empty-state" id="empty-state" hidden>No effects match your filter.</p>
+        </section>
 
-        <!-- Tasteful End-of-Gallery Support Card -->
-        <aside class="support-card" id="showcase-support" hidden aria-label="Support Tarang">
-          <div class="support-copy">
-            <h3>Support Tarang</h3>
-            <p>Tarang is MIT-licensed and built in spare time. If it saved you hours wiring up terminal motion, consider supporting ongoing work.</p>
-          </div>
+        <!-- Quiet End-of-Gallery Support Strip -->
+        <aside class="support-strip" id="showcase-support" hidden aria-label="Support Tarang">
+          <p class="support-copy">Tarang is MIT-licensed and independent. Support ongoing work:</p>
           <div class="support-links" id="showcase-support-links"></div>
         </aside>
       </div>
     </section>
 
     <!-- SECTION 2: DOCS -->
-    <section id="view-docs" class="view" hidden aria-label="Documentation">
+    <section id="view-docs" class="view view-docs" hidden aria-label="Documentation">
       <div class="container docs-layout">
         <aside class="docs-sidebar" aria-label="Documentation pages">
           <ul class="docs-nav" id="docs-nav"></ul>
@@ -191,6 +203,7 @@
         </article>
       </div>
     </section>
+
     <noscript>
       <div class="container noscript-note">
         <p>JavaScript is disabled. Browse the <a href="https://github.com/vyrx-dev/tarang">Tarang repository on GitHub</a>, read the <a href="content/README.md">README</a>, or fetch <a href="llms.txt">llms.txt</a>.</p>
@@ -200,13 +213,11 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span class="footer-brand">Tarang · MIT License · Built by <a href="https://heyamit.dev" target="_blank" rel="noopener">Amit</a></span>
+      <span class="footer-brand">Tarang · MIT · <a href="https://heyamit.dev" target="_blank" rel="noopener">Amit</a></span>
       <div class="footer-links">
-        <a href="#showcase">Showcase</a>
-        <a href="#docs">Docs</a>
-        <a href="llms.txt" target="_blank" rel="noopener">llms.txt</a>
-        <a href="https://heyamit.dev" target="_blank" rel="noopener">heyamit.dev</a>
         <a href="https://github.com/vyrx-dev/tarang" target="_blank" rel="noopener">GitHub</a>
+        <a href="llms.txt" target="_blank" rel="noopener">llms.txt</a>
+        <button type="button" class="footer-link-btn" id="footer-sponsor-open" hidden>Sponsor</button>
       </div>
     </div>
   </footer>
@@ -215,9 +226,9 @@
   <dialog class="sponsor-dialog" id="sponsor-dialog" aria-labelledby="sponsor-dialog-title">
     <div class="dialog-head">
       <h2 id="sponsor-dialog-title">Support Tarang</h2>
-      <button type="button" class="icon-btn dialog-close" id="sponsor-close" aria-label="Close dialog">✕</button>
+      <button type="button" class="ghost-btn dialog-close" id="sponsor-close" aria-label="Close dialog">✕</button>
     </div>
-    <p class="dialog-lead">Tarang is free, open-source, and MIT-licensed. Sponsorship helps fund maintenance, new effects, and terminal compatibility work.</p>
+    <p class="dialog-lead">Tarang is free, open-source, and MIT-licensed. Support helps fund maintenance, new effects, and terminal compatibility work.</p>
     <div class="sponsor-list" id="sponsor-modal-links"></div>
   </dialog>
 

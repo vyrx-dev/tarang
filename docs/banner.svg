@@ -1,11 +1,94 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 150" role="img" aria-label="Tarang">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 128" role="img" aria-label="Tarang">
   <defs>
-    <linearGradient id="sakura" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#f3a8bf"/>
-      <stop offset="0.52" stop-color="#e46c93"/>
-      <stop offset="1" stop-color="#c94670"/>
+    <linearGradient id="sakura" gradientUnits="userSpaceOnUse" x1="87" y1="26" x2="561" y2="102">
+      <stop offset="0" stop-color="#f39cb9"/>
+      <stop offset="0.46" stop-color="#e5638f"/>
+      <stop offset="1" stop-color="#bf3564"/>
     </linearGradient>
+    <linearGradient id="sakura-echo" gradientUnits="userSpaceOnUse" x1="87" y1="26" x2="561" y2="26">
+      <stop offset="0" stop-color="#f7b7cd"/>
+      <stop offset="0.55" stop-color="#ec7ea3"/>
+      <stop offset="1" stop-color="#cf4976"/>
+    </linearGradient>
+    <g id="w">
+      <rect x="85.9" y="25.6" width="61.6" height="8.4" rx="2.0"/>
+      <rect x="109.8" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="110.7" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="110.3" y="59.8" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="108.8" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="107.3" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="107.0" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="185.1" y="25.6" width="26.2" height="8.4" rx="2.0"/>
+      <rect x="179.9" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="202.7" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="175.1" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="209.3" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="170.1" y="59.8" width="60.4" height="8.4" rx="2.0"/>
+      <rect x="166.9" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="213.7" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="165.5" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="212.2" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="165.1" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="211.8" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="249.0" y="25.6" width="50.7" height="8.4" rx="2.0"/>
+      <rect x="250.6" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="292.2" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="251.5" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="293.1" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="251.0" y="59.8" width="51.9" height="8.4" rx="2.0"/>
+      <rect x="249.6" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="277.5" y="71.2" width="18.2" height="8.4" rx="2.0"/>
+      <rect x="248.1" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="284.0" y="82.6" width="18.2" height="8.4" rx="2.0"/>
+      <rect x="247.8" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="291.6" y="94.0" width="18.8" height="8.4" rx="2.0"/>
+      <rect x="349.3" y="25.6" width="26.2" height="8.4" rx="2.0"/>
+      <rect x="344.1" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="366.9" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="339.3" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="373.5" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="334.3" y="59.8" width="60.4" height="8.4" rx="2.0"/>
+      <rect x="331.1" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="377.8" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="329.6" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="376.4" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="329.3" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="376.0" y="94.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="413.1" y="25.6" width="21.7" height="8.4" rx="2.0"/>
+      <rect x="461.6" y="25.6" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="414.7" y="37.0" width="29.1" height="8.4" rx="2.0"/>
+      <rect x="463.2" y="37.0" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="415.7" y="48.4" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="436.7" y="48.4" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="464.1" y="48.4" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="415.2" y="59.8" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="442.6" y="59.8" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="463.7" y="59.8" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="413.7" y="71.2" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="447.9" y="71.2" width="30.8" height="8.4" rx="2.0"/>
+      <rect x="412.3" y="82.6" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="453.3" y="82.6" width="23.9" height="8.4" rx="2.0"/>
+      <rect x="411.9" y="94.0" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="460.4" y="94.0" width="16.5" height="8.4" rx="2.0"/>
+      <rect x="507.7" y="25.6" width="48.5" height="8.4" rx="2.0"/>
+      <rect x="500.2" y="37.0" width="18.8" height="8.4" rx="2.0"/>
+      <rect x="543.6" y="37.0" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="499.4" y="48.4" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="499.0" y="59.8" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="530.3" y="59.8" width="32.5" height="8.4" rx="2.0"/>
+      <rect x="497.5" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="544.3" y="71.2" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="497.8" y="82.6" width="18.8" height="8.4" rx="2.0"/>
+      <rect x="542.8" y="82.6" width="17.1" height="8.4" rx="2.0"/>
+      <rect x="506.5" y="94.0" width="48.5" height="8.4" rx="2.0"/>
+    </g>
   </defs>
-  <text x="360" y="94" fill="url(#sakura)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" font-weight="700" letter-spacing="14" text-anchor="middle">TARANG</text>
-  <path d="M180 120 C204 110 228 110 252 120 S300 130 324 120 S372 110 396 120 S444 130 468 120 S516 110 540 120" fill="none" stroke="url(#sakura)" stroke-width="3" stroke-linecap="round" opacity="0.88"/>
+  <use href="#w" x="-9.5" y="0" fill="url(#sakura-echo)" opacity="0.16"/>
+  <use href="#w" x="-4.8" y="0" fill="url(#sakura-echo)" opacity="0.34"/>
+  <use href="#w" fill="url(#sakura)"/>
+  <rect x="59.6" y="25.6" width="14" height="8.4" rx="2.0" fill="#f4a5bf" opacity="0.55"/>
+  <rect x="68.6" y="48.4" width="9" height="8.4" rx="2.0" fill="#ef8dad" opacity="0.42"/>
+  <rect x="62.6" y="71.2" width="12" height="8.4" rx="2.0" fill="#f4a5bf" opacity="0.34"/>
+  <rect x="574.4" y="37.0" width="11" height="8.4" rx="2.0" fill="#dc5583" opacity="0.58"/>
+  <rect x="579.4" y="82.6" width="8" height="8.4" rx="2.0" fill="#c63d6c" opacity="0.44"/>
 </svg>

@@ -1,10 +1,10 @@
 # Tarang Progress
 
 ## Phase
-M1 implementation in progress: repository tooling merged into the milestone branch, core packages next.
+M1 implementation in progress: T00 tooling and T01 primitives are complete; target/frame next.
 
 ## Current Task
-Next up: `T01` (`docs/tasks/T01-color-style-ease.md`) — Color, Style, and ease package.
+Next up: `T02` (`docs/tasks/T02-target-frame.md`) — Target parsing and Frame buffer.
 
 ## Done
 - Research notes `docs/research/R01-landscape.md` through `R10-harness.md` and `docs/research/SUMMARY.md`.
@@ -14,6 +14,7 @@ Next up: `T01` (`docs/tasks/T01-color-style-ease.md`) — Color, Style, and ease
 - Executable task pack: `docs/tasks/INDEX.md` and 17 task specs (`T00`–`T12` across M1–M4).
 - Adversarial self-review completed and all contract, test-name, RNG-reset, value-receiver, and ADR findings fixed.
 - `T00` tooling: `.gitignore`, `.golangci.yml` (v2), executable `scripts/gate.sh`, cross-platform CI workflow, and `doc.go`; `golangci-lint config verify` and `./scripts/gate.sh` exit 0.
+- `T01` primitives: `color.go` (`Color`, `RGB`, `Hex`, `MustHex`, `Lerp`, `ToANSI256`, `ToANSI16`, `ColorProfile`, `Gradient`), `style.go` (`Attr`, `Style`), and `ease/ease.go` (10 curves); `./scripts/gate.sh` passes with 0 lint issues, 0 allocs/op, and `go test . ./ease -race -count=1` green.
 
 ## Next
 - `M1` (`T00` done → `T01` → `T02` → `T03` → `T04` → `T05` → `T05T` || `T05P`)

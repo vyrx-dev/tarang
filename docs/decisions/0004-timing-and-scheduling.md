@@ -20,6 +20,3 @@ Animations must stay smooth regardless of host frame rate, never hurt host respo
 ## Alternatives Rejected
 - **Background ticker goroutine inside `Player`**: Races with TUI loops, leaks if caller forgets `Close()`, breaks deterministic tests.
 - **Frame-count stepping**: Animation speed changes across 30/60/120 FPS hosts and breaks under frame drops.
-
-## Research
-- [R04: Timing and Concurrency](../research/R04-timing-concurrency.md)

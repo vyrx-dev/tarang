@@ -17,6 +17,3 @@ Tarang's top priority is performance without host jank, paired with deterministi
 ## Alternatives Rejected
 - **Hard wall-clock `ns/op` assertions inside `go test`**: Flaky on shared GitHub Actions runners.
 - **`testify` + `teatest/v2`**: Adds unnecessary or unstable test dependencies.
-
-## Research
-- [R05: Performance](../research/R05-performance.md), [R08: Style](../research/R08-style-slop.md), [R09: Testing](../research/R09-testing.md)

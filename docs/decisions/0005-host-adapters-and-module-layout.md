@@ -18,6 +18,3 @@ Tarang targets Bubble Tea v2, Lip Gloss v2, `tcell`, `tview`, and standalone loo
 ## Alternatives Rejected
 - **Single root `go.mod` with subpackages**: Forces `bubbletea/v2`, `ultraviolet`, and `x/sys` into every consumer's module graph.
 - **Targeting Bubble Tea v1**: Charm v2 (`charm.land/bubbletea/v2 v2.2.0`) is the current stable major release.
-
-## Research
-- [R03: Host Integration](../research/R03-host-integration.md)

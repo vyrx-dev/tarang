@@ -40,7 +40,7 @@ func TestByNameResolvesEveryName(t *testing.T) {
 }
 
 func TestByNameUnknown(t *testing.T) {
-	for _, name := range []string{"", "   ", "nope", "random_sequence", "orbittingvolley", "beams extra"} {
+	for _, name := range []string{"", "   ", "nope", "random_sequence", "unknown-effect", "beams extra"} {
 		fx, ok := ByName(name)
 		if ok || fx != nil {
 			t.Fatalf("ByName(%q) = (%v, %v), want (nil, false)", name, fx, ok)

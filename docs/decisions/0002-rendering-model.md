@@ -20,6 +20,3 @@ Text animations move glyphs across 2D coordinates, apply per-cell RGB gradients,
 - **String manipulation**: Breaks on ANSI escapes, wide runes, and 2D motion.
 - **`charmbracelet/colorprofile` + `charmbracelet/x/ansi` in core**: Adds 8+ transitive dependencies (`x/sys`, `xo/terminfo`, `go-colorful`) to every core user.
 - **Hand-rolled UAX #29/UAX #11 tables**: Thousands of lines of generated Unicode tables to maintain.
-
-## Research
-- [R02: Rendering Model](../research/R02-rendering.md), [R05: Performance](../research/R05-performance.md)

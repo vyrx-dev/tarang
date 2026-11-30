@@ -7,9 +7,15 @@
   </p>
 </div>
 
-Tarang turns a string into a terminal animation. Give it text and an effect, advance it from your host's render loop, and render the frame. It drops into plain stdio loops and into Bubble Tea v2, Lip Gloss v2, `tcell`, and `tview` apps.
+Tarang turns a string into a terminal animation. Give it text and an effect, advance it from your own render loop, and draw the frame. It works in plain stdio loops as well as Bubble Tea v2, Lip Gloss v2, `tcell`, and `tview` apps.
 
-The core module needs Go 1.24 or newer. The Bubble Tea adapter is a separate module and needs Go 1.26, because `charm.land/bubbletea/v2` requires it.
+The core module needs Go 1.24 or newer. The Bubble Tea v2 adapter lives in a separate module and needs Go 1.26, because `charm.land/bubbletea/v2` requires it.
+
+## Why Tarang?
+
+Animating text in a terminal usually means wiring up timers, goroutines, and string builders that fight your TUI framework. Tarang stays out of the way: it is a plain state machine that updates a reusable cell grid whenever you call `Advance(dt)`.
+
+There are no hidden goroutines, no internal timers, and no per-frame allocations after `Init`. The root module has a single dependency (`rivo/uniseg`), and once an animation finishes, it stops costing anything — `Advance` becomes a no-op, `View` returns a cached string, and the Bubble Tea adapter stops ticking.
 
 ## Install
 
@@ -75,13 +81,13 @@ Look effects up at runtime with `effects.Names()` and `effects.ByName()`, or sta
 
 ## Hosts and accessibility
 
-Tarang hands you ANSI strings or individual cells; it does not wrap a renderer. [`docs/INTEGRATION.md`](docs/INTEGRATION.md) covers Lip Gloss v2 layouts, `tcell` cell blitting, a `tview.Primitive`, writing your own `tarang.Effect`, and overriding environment defaults.
+Tarang gives you ANSI strings or raw cells, so it fits beside whatever renderer you already use. See [`docs/INTEGRATION.md`](docs/INTEGRATION.md) for Lip Gloss v2 layouts, `tcell` cell blitting, a `tview.Primitive`, writing your own `tarang.Effect`, and overriding environment defaults.
 
-`tarang.FromEnv()` and `bttarang.WithAutoEnv()` honor `NO_COLOR`, `REDUCED_MOTION`, and `TERM=dumb`. Options apply left to right, so anything you pass explicitly wins.
+`tarang.FromEnv()` and `bttarang.WithAutoEnv()` respect `NO_COLOR`, `REDUCED_MOTION`, and `TERM=dumb`. Options apply left to right, so anything you pass explicitly wins.
 
 ## Performance
 
-After `Init`, every effect measures `0 allocs/op` per step at 80x24 and 200x60. `Player.View()` returns a cached string until the frame changes, and a finished animation schedules zero host ticks. Budgets and the measurement setup are in [`docs/PERF-BUDGETS.md`](docs/PERF-BUDGETS.md).
+After `Init`, all 38 effects run at `0 allocs/op` per step at both 80×24 and 200×60. `Player.View()` returns a cached string until the next frame change, and a finished animation schedules zero host ticks. See [`docs/PERF-BUDGETS.md`](docs/PERF-BUDGETS.md) for full budgets and benchmarks.
 
 ## FAQ
 

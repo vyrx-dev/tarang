@@ -24,6 +24,7 @@ jobs:
           unformatted="$(gofmt -l .)"
           test -z "$unformatted" || (echo "$unformatted" && exit 1)
       - name: Vet and test root
+        shell: bash
         run: |
           go vet ./...
           go test -race -count=1 ./...
@@ -31,6 +32,7 @@ jobs:
       - name: Vet and test Bubble Tea adapter
         if: hashFiles('adapters/bubbletea/go.mod') != ''
         working-directory: adapters/bubbletea
+        shell: bash
         run: |
           go vet ./...
           go test -race -count=1 ./...

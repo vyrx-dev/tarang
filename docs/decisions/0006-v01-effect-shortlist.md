@@ -20,8 +20,5 @@ Every effect accepts functional options (duration, gradient, easing, direction/s
 - Particle-system effects (`Beams`, `Burn`, `Fireworks`, `Matrix`) wait for v0.2 after core API stabilizes.
 
 ## Alternatives Rejected
-- **Porting 20+ TTE effects in v0.1**: Bloats maintenance and delays shipping a tight, well-tested core.
+- **Porting 20+ effects in v0.1**: Bloats maintenance and delays shipping a tight, well-tested core.
 - **Only 2–3 trivial effects**: Fails to validate 2D motion, RNG seeding, and continuous looping in the `Effect` contract.
-
-## Research
-- [R07: Effect Survey](../research/R07-effects.md)

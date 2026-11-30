@@ -603,6 +603,7 @@
   async function loadDoc(slug) {
     const page = DOC_PAGES.find((p) => p.slug === slug) || DOC_PAGES[0];
     state.docSlug = page.slug;
+    document.title = `${page.title} — Tarang`;
     renderDocsNav();
     docsEditLink.href = `${REPO_URL}/blob/main/${page.repoPath}`;
 
@@ -655,6 +656,7 @@
       loadDoc(targetDoc);
       window.scrollTo({ top: 0 });
     } else {
+      document.title = "Tarang — Animation library for terminal UIs";
       viewDocs.hidden = true;
       viewShowcase.hidden = false;
       resumeShowcasePlayers();

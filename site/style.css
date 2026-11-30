@@ -181,8 +181,28 @@ button {
   color: var(--text-muted);
 }
 
+.nav-link-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .nav-link:hover {
   color: var(--text);
+}
+
+.noscript-note {
+  padding: 20px 24px 48px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.footer-brand a {
+  color: var(--text-muted);
+}
+
+.footer-brand a:hover {
+  color: var(--sakura-soft);
 }
 
 .sponsor-trigger {

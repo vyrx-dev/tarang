@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -11,9 +12,11 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
+var hexColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
 func TestGenerate(t *testing.T) {
 	dir := t.TempDir()
-	if err := generate(dir, 30, 500*time.Millisecond); err != nil {
+	if err := generate(dir, 60, 500*time.Millisecond, nil); err != nil {
 		t.Fatalf("generate: %v", err)
 	}
 
@@ -58,6 +61,17 @@ func TestGenerate(t *testing.T) {
 		if entry.DurationMs <= 0 {
 			t.Errorf("%s: durationMs = %d, want positive", entry.Name, entry.DurationMs)
 		}
+		if wantReady := catalog[entry.Name].Ready; entry.Ready != wantReady {
+			t.Errorf("%s: ready = %v, want %v", entry.Name, entry.Ready, wantReady)
+		}
+		if len(entry.Colors) < 3 || len(entry.Colors) > 5 {
+			t.Errorf("%s: got %d colors, want 3-5", entry.Name, len(entry.Colors))
+		}
+		for _, color := range entry.Colors {
+			if !hexColor.MatchString(color) {
+				t.Errorf("%s: invalid color %q, want #rrggbb", entry.Name, color)
+			}
+		}
 		for label, value := range map[string]string{
 			"title":    entry.Title,
 			"category": entry.Category,
@@ -75,6 +89,7 @@ func TestGenerate(t *testing.T) {
 func TestCatalogCoversEffects(t *testing.T) {
 	names := effects.Names()
 	known := make(map[string]struct{}, len(names))
+	readyCount := 0
 	for _, name := range names {
 		known[name] = struct{}{}
 		meta, ok := catalog[name]
@@ -97,10 +112,116 @@ func TestCatalogCoversEffects(t *testing.T) {
 		if meta.Duration <= 0 {
 			t.Errorf("%s: non-positive duration", name)
 		}
+		if len(meta.Colors) < 3 || len(meta.Colors) > 5 {
+			t.Errorf("%s: got %d colors, want 3-5", name, len(meta.Colors))
+		}
+		for _, color := range meta.Colors {
+			if !hexColor.MatchString(color) {
+				t.Errorf("%s: invalid color %q, want #rrggbb", name, color)
+			}
+		}
+		if meta.Ready {
+			readyCount++
+		}
+	}
+	if readyCount == 0 {
+		t.Error("expected at least one ready effect in catalog")
 	}
 	for name := range catalog {
 		if _, ok := known[name]; !ok {
 			t.Errorf("metadata for unknown effect %q", name)
+		}
+	}
+}
+
+func TestCenterText(t *testing.T) {
+	out := centerText(sampleText, castWidth, castHeight)
+	lines := strings.Split(out, "\n")
+
+	first := -1
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "" {
+			first = i
+			break
+		}
+	}
+	if first < 0 {
+		t.Fatal("centerText produced no content")
+	}
+
+	wantTop := (castHeight - strings.Count(sampleText, "\n") - 1) / 2
+	if first != wantTop {
+		t.Errorf("first content row = %d, want %d", first, wantTop)
+	}
+
+	maxWidth := 0
+	for line := range strings.SplitSeq(sampleText, "\n") {
+		if w := len([]rune(line)); w > maxWidth {
+			maxWidth = w
+		}
+	}
+	wantLeft := (castWidth - maxWidth) / 2
+	// The first sample line carries its own leading space; the block padding is
+	// added in front of it.
+	sampleFirst, _, _ := strings.Cut(sampleText, "\n")
+	wantLeft += len(sampleFirst) - len(strings.TrimLeft(sampleFirst, " "))
+	content := lines[first]
+	if got := len(content) - len(strings.TrimLeft(content, " ")); got != wantLeft {
+		t.Errorf("left padding = %d, want %d", got, wantLeft)
+	}
+	if len([]rune(content)) > castWidth {
+		t.Errorf("line width %d exceeds canvas width %d", len([]rune(content)), castWidth)
+	}
+}
+
+func TestRenderFrame(t *testing.T) {
+	got := renderFrame("ab\ncd")
+	want := "\x1b[1;1Hab\x1b[K\x1b[2;1Hcd\x1b[K"
+	if got != want {
+		t.Errorf("renderFrame = %q, want %q", got, want)
+	}
+}
+
+func TestSplitFilter(t *testing.T) {
+	got := splitFilter(" blackhole , ,Waves,")
+	want := []string{"blackhole", "waves"}
+	if len(got) != len(want) {
+		t.Fatalf("splitFilter = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("splitFilter[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestGenerateOnly(t *testing.T) {
+	dir := t.TempDir()
+	if err := generate(dir, 60, 100*time.Millisecond, []string{"blackhole"}); err != nil {
+		t.Fatalf("generate: %v", err)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, "blackhole.cast")); err != nil {
+		t.Fatalf("blackhole cast missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "beams.cast")); !os.IsNotExist(err) {
+		t.Errorf("beams cast written despite -only filter: %v", err)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
+	}
+	var entries []manifestEntry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if len(entries) != len(effects.Names()) {
+		t.Fatalf("manifest has %d entries, want %d", len(entries), len(effects.Names()))
+	}
+	for _, entry := range entries {
+		if entry.Name != "blackhole" && entry.DurationMs <= 0 {
+			t.Errorf("%s: durationMs = %d, want positive fallback", entry.Name, entry.DurationMs)
 		}
 	}
 }

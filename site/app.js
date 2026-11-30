@@ -2,7 +2,6 @@
   "use strict";
 
   const REPO_URL = "https://github.com/vyrx-dev/tarang";
-  const FEATURED_NAMES = ["beams", "waves", "matrix", "fireworks", "rain", "blackhole"];
   const CATEGORY_ORDER = [
     "Light & Sweeps",
     "Motion & Geometry",
@@ -40,24 +39,27 @@
   const state = {
     section: "showcase",
     docSlug: "overview",
-    effects: [],
-    filtered: [],
+    allEffects: [],
+    readyEffects: [],
+    readyByName: new Map(),
     category: "All",
     query: "",
     stageIndex: 0,
     stagePlayer: null,
-    cardPlayers: new Map(), // element -> { effect, player, visible }
-    observer: null,
+    tocObserver: null,
     docCache: new Map(),
   };
 
-  // DOM refs
+  // ── DOM refs ────────────────────────────────────────────────────────────
+
   const viewShowcase = document.getElementById("view-showcase");
   const viewDocs = document.getElementById("view-docs");
   const sectionTabs = document.querySelectorAll(".section-tab");
 
+  const stage = document.getElementById("stage");
   const stageTitle = document.getElementById("stage-title");
   const stageCat = document.getElementById("stage-cat");
+  const stageColors = document.getElementById("stage-colors");
   const stageSummary = document.getElementById("stage-summary");
   const stageSnippet = document.getElementById("stage-snippet");
   const stageCopy = document.getElementById("stage-copy");
@@ -65,17 +67,22 @@
   const stagePrev = document.getElementById("stage-prev");
   const stageNext = document.getElementById("stage-next");
   const stageReplay = document.getElementById("stage-replay");
-  const featuredStrip = document.getElementById("featured-strip");
+  const stageCount = document.getElementById("stage-count");
 
-  const filterBar = document.getElementById("filter-bar");
   const searchInput = document.getElementById("effect-search");
   const catalogCount = document.getElementById("catalog-count");
-  const galleryGrid = document.getElementById("gallery-grid");
+  const categoryChips = document.getElementById("category-chips");
+  const effectIndex = document.getElementById("effect-index");
   const emptyState = document.getElementById("empty-state");
+  const wipSection = document.getElementById("wip-section");
+  const wipNote = document.getElementById("wip-note");
+  const wipList = document.getElementById("wip-list");
 
   const docsNav = document.getElementById("docs-nav");
   const docsContent = document.getElementById("docs-content");
   const docsEditLink = document.getElementById("docs-edit-link");
+  const docsToc = document.getElementById("docs-toc");
+  const docsTocList = document.getElementById("docs-toc-list");
 
   const themeToggle = document.getElementById("theme-toggle");
   const metaThemeColor = document.getElementById("meta-theme-color");
@@ -89,7 +96,7 @@
   const sponsorClose = document.getElementById("sponsor-close");
   const sponsorModalLinks = document.getElementById("sponsor-modal-links");
 
-  // ── Clipboard Helper ───────────────────────────────────────────────────
+  // ── Clipboard Helper ────────────────────────────────────────────────────
 
   async function copyText(text, btn) {
     try {
@@ -105,12 +112,27 @@
       ta.remove();
     }
     if (!btn) return;
-    const prev = btn.textContent;
-    btn.textContent = "Copied";
+
+    const iconButton = btn.classList.contains("icon-copy");
     btn.classList.add("is-copied");
     clearTimeout(btn._copyTimer);
+
+    // Icon buttons contain SVG children, so never touch their text content.
+    if (iconButton) {
+      btn._copyTimer = setTimeout(() => {
+        btn.classList.remove("is-copied");
+      }, 1400);
+      return;
+    }
+
+    if (btn._originalText === undefined) {
+      btn._originalText = btn.textContent;
+    }
+    const original = btn._originalText;
+    const lowercase = /^[a-z]/.test(original.trim());
+    btn.textContent = lowercase ? "copied" : "Copied";
     btn._copyTimer = setTimeout(() => {
-      btn.textContent = prev;
+      btn.textContent = original;
       btn.classList.remove("is-copied");
     }, 1400);
   }
@@ -121,7 +143,7 @@
     copyText(btn.getAttribute("data-copy"), btn);
   });
 
-  // ── Theme Toggle ───────────────────────────────────────────────────────
+  // ── Theme Toggle ────────────────────────────────────────────────────────
 
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
@@ -154,7 +176,7 @@
     });
   }
 
-  // ── Funding / Sponsorship UI ───────────────────────────────────────────
+  // ── Funding / Sponsorship UI ────────────────────────────────────────────
 
   function initFunding() {
     const entries = (window.TARANG_FUNDING || []).filter(
@@ -162,70 +184,76 @@
     );
     if (entries.length === 0) return;
 
-    sponsorOpen.hidden = false;
-    docsSupportOpen.hidden = false;
-    showcaseSupport.hidden = false;
+    if (sponsorOpen) sponsorOpen.hidden = false;
+    if (docsSupportOpen) docsSupportOpen.hidden = false;
+    if (showcaseSupport) showcaseSupport.hidden = false;
     if (footerSponsorOpen) footerSponsorOpen.hidden = false;
 
     const openDialog = () => {
-      if (typeof sponsorDialog.showModal === "function") {
+      if (sponsorDialog && typeof sponsorDialog.showModal === "function") {
         sponsorDialog.showModal();
       } else {
         window.open(entries[0].url, "_blank", "noopener");
       }
     };
 
-    sponsorOpen.addEventListener("click", openDialog);
-    docsSupportOpen.addEventListener("click", openDialog);
+    if (sponsorOpen) sponsorOpen.addEventListener("click", openDialog);
+    if (docsSupportOpen) docsSupportOpen.addEventListener("click", openDialog);
     if (footerSponsorOpen) footerSponsorOpen.addEventListener("click", openDialog);
-    sponsorClose.addEventListener("click", () => sponsorDialog.close());
-    sponsorDialog.addEventListener("click", (e) => {
-      if (e.target === sponsorDialog) sponsorDialog.close();
-    });
+    if (sponsorClose) sponsorClose.addEventListener("click", () => sponsorDialog.close());
+    if (sponsorDialog) {
+      sponsorDialog.addEventListener("click", (e) => {
+        if (e.target === sponsorDialog) sponsorDialog.close();
+      });
+    }
 
-    // End-of-gallery support buttons
-    showcaseSupportLinks.replaceChildren(
-      ...entries.map((item) => {
+    // Inline support links, separated by middots.
+    if (showcaseSupportLinks) {
+      const nodes = [];
+      entries.forEach((item, i) => {
+        if (i > 0) nodes.push(document.createTextNode(" · "));
         const a = document.createElement("a");
         a.href = item.url;
         a.target = "_blank";
         a.rel = "noopener";
-        a.className = "support-btn" + (item.primary ? " is-primary" : "");
         a.textContent = item.label;
-        return a;
-      })
-    );
+        nodes.push(a);
+      });
+      showcaseSupportLinks.replaceChildren(...nodes);
+    }
 
     // Modal rows
-    sponsorModalLinks.replaceChildren(
-      ...entries.map((item) => {
-        const a = document.createElement("a");
-        a.href = item.url;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.className = "sponsor-item";
+    if (sponsorModalLinks) {
+      sponsorModalLinks.replaceChildren(
+        ...entries.map((item) => {
+          const a = document.createElement("a");
+          a.href = item.url;
+          a.target = "_blank";
+          a.rel = "noopener";
+          a.className = "sponsor-item";
 
-        const meta = document.createElement("span");
-        const title = document.createElement("span");
-        title.className = "sponsor-item-title";
-        title.textContent = item.label;
-        const note = document.createElement("span");
-        note.className = "sponsor-item-note";
-        note.textContent = item.note || "";
-        meta.append(title, note);
+          const meta = document.createElement("span");
+          const title = document.createElement("span");
+          title.className = "sponsor-item-title";
+          title.textContent = item.label;
+          const note = document.createElement("span");
+          note.className = "sponsor-item-note";
+          note.textContent = item.note || "";
+          meta.append(title, note);
 
-        const arrow = document.createElement("span");
-        arrow.className = "sponsor-item-arrow";
-        arrow.setAttribute("aria-hidden", "true");
-        arrow.textContent = "↗";
+          const arrow = document.createElement("span");
+          arrow.className = "sponsor-item-arrow";
+          arrow.setAttribute("aria-hidden", "true");
+          arrow.textContent = "↗";
 
-        a.append(meta, arrow);
-        return a;
-      })
-    );
+          a.append(meta, arrow);
+          return a;
+        })
+      );
+    }
   }
 
-  // ── Asciinema Player Helpers ───────────────────────────────────────────
+  // ── Asciinema Player Helpers ────────────────────────────────────────────
 
   function safeDispose(player) {
     if (!player) return;
@@ -248,59 +276,70 @@
     }
     container.replaceChildren();
     return window.AsciinemaPlayer.create(effect.cast, container, {
-      cols: effect.width || 62,
-      rows: effect.height || 9,
+      theme: "tarang",
+      cols: effect.width || 96,
+      rows: effect.height || 26,
       fit: "width",
       loop: true,
-      idleTimeLimit: 2,
       preload: true,
+      controls: false,
+      autoPlay: !reducedMotion,
       ...opts,
     });
   }
 
-  // ── Cinema Stage ───────────────────────────────────────────────────────
+  // ── Cinema Stage ────────────────────────────────────────────────────────
+
+  function renderStageColors(colors) {
+    if (!stageColors) return;
+    const list = Array.isArray(colors) ? colors : [];
+    stageColors.replaceChildren(
+      ...list.map((hex) => {
+        const dot = document.createElement("span");
+        dot.className = "status-swatch";
+        dot.style.background = hex;
+        dot.title = hex;
+        return dot;
+      })
+    );
+  }
+
+  function updateStageCount() {
+    if (!stageCount) return;
+    const total = state.readyEffects.length;
+    const current = total ? state.stageIndex + 1 : 0;
+    stageCount.textContent = `${String(current).padStart(2, "0")}/${String(total).padStart(2, "0")}`;
+  }
+
+  function updateActiveIndex() {
+    const fx = state.readyEffects[state.stageIndex];
+    if (!fx || !effectIndex) return;
+    effectIndex.querySelectorAll(".fx").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.name === fx.name);
+    });
+  }
 
   function selectStage(index) {
-    if (!state.effects.length) return;
-    const n = state.effects.length;
+    if (!state.readyEffects.length) return;
+    const n = state.readyEffects.length;
     state.stageIndex = ((index % n) + n) % n;
-    const fx = state.effects[state.stageIndex];
+    const fx = state.readyEffects[state.stageIndex];
 
-    stageTitle.textContent = fx.title;
-    stageCat.textContent = fx.category;
-    stageSummary.textContent = fx.summary;
-    stageSnippet.textContent = fx.snippet;
-    stageCopy.setAttribute("data-copy", fx.snippet);
+    if (stageTitle) stageTitle.textContent = fx.title;
+    if (stageCat) stageCat.textContent = fx.category;
+    if (stageSummary) stageSummary.textContent = fx.summary;
+    if (stageSnippet) stageSnippet.textContent = fx.snippet;
+    if (stageCopy) stageCopy.setAttribute("data-copy", fx.snippet);
+    renderStageColors(fx.colors);
 
     safeDispose(state.stagePlayer);
     state.stagePlayer = null;
     if (state.section === "showcase") {
-      state.stagePlayer = createPlayer(stagePlayerEl, fx, {
-        autoPlay: !reducedMotion,
-        controls: "auto",
-      });
+      state.stagePlayer = createPlayer(stagePlayerEl, fx);
     }
 
-    featuredStrip.querySelectorAll(".featured-pill").forEach((pill) => {
-      pill.classList.toggle("is-active", pill.dataset.name === fx.name);
-    });
-  }
-
-  function renderFeaturedStrip() {
-    const byName = new Map(state.effects.map((fx, i) => [fx.name, { fx, i }]));
-    const pills = [];
-    for (const name of FEATURED_NAMES) {
-      const hit = byName.get(name);
-      if (!hit) continue;
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "featured-pill";
-      btn.dataset.name = hit.fx.name;
-      btn.textContent = hit.fx.title;
-      btn.addEventListener("click", () => selectStage(hit.i));
-      pills.push(btn);
-    }
-    featuredStrip.replaceChildren(...pills);
+    updateStageCount();
+    updateActiveIndex();
   }
 
   stagePrev.addEventListener("click", () => selectStage(state.stageIndex - 1));
@@ -314,241 +353,193 @@
     state.stagePlayer.play();
   });
 
-  // ── Gallery & Lazy Observer ────────────────────────────────────────────
-
-  function disposeAllCards() {
-    if (state.observer) {
-      state.observer.disconnect();
-      state.observer = null;
-    }
-    for (const entry of state.cardPlayers.values()) {
-      safeDispose(entry.player);
-    }
-    state.cardPlayers.clear();
-  }
-
   function pauseShowcasePlayers() {
-    if (state.stagePlayer) {
-      try {
-        state.stagePlayer.pause();
-      } catch {
-        // ignore
-      }
-    }
-    for (const entry of state.cardPlayers.values()) {
-      if (entry.player) {
-        try {
-          entry.player.pause();
-        } catch {
-          // ignore
-        }
-      }
+    if (!state.stagePlayer) return;
+    try {
+      state.stagePlayer.pause();
+    } catch {
+      // ignore
     }
   }
 
   function resumeShowcasePlayers() {
-    if (!state.stagePlayer && state.effects.length) {
+    if (state.section !== "showcase") return;
+    if (!state.readyEffects.length) return;
+    if (!state.stagePlayer) {
       selectStage(state.stageIndex);
-    } else if (!reducedMotion && state.stagePlayer) {
+      return;
+    }
+    if (!reducedMotion) {
       try {
         state.stagePlayer.play();
       } catch {
         // ignore
       }
     }
-    if (reducedMotion) return;
-    for (const entry of state.cardPlayers.values()) {
-      if (entry.visible && entry.player) {
-        try {
-          entry.player.play();
-        } catch {
-          // ignore
-        }
+  }
+
+  // ── Effects Index ───────────────────────────────────────────────────────
+
+  function effectMatches(fx, query) {
+    if (!query) return true;
+    return (
+      fx.name.toLowerCase().includes(query) ||
+      fx.title.toLowerCase().includes(query) ||
+      fx.category.toLowerCase().includes(query) ||
+      (fx.summary || "").toLowerCase().includes(query)
+    );
+  }
+
+  function orderedCategories(effects) {
+    const present = new Set(effects.map((fx) => fx.category));
+    const ordered = CATEGORY_ORDER.filter((cat) => present.has(cat));
+    for (const cat of present) {
+      if (!CATEGORY_ORDER.includes(cat)) ordered.push(cat);
+    }
+    return ordered;
+  }
+
+  function renderCategoryChips() {
+    if (!categoryChips) return;
+    const counts = new Map();
+    for (const fx of state.readyEffects) {
+      counts.set(fx.category, (counts.get(fx.category) || 0) + 1);
+    }
+    const categories = ["All", ...orderedCategories(state.readyEffects)];
+    const chips = categories.map((cat) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "cat-chip" + (state.category === cat ? " is-active" : "");
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(state.category === cat));
+      btn.textContent = cat;
+      const count = document.createElement("span");
+      count.className = "cat-chip-count";
+      count.textContent = String(cat === "All" ? state.readyEffects.length : counts.get(cat) || 0);
+      btn.append(count);
+      btn.addEventListener("click", () => {
+        state.category = cat;
+        renderCategoryChips();
+        applyFilters();
+      });
+      return btn;
+    });
+    categoryChips.replaceChildren(...chips);
+  }
+
+  function renderIndex() {
+    if (!effectIndex) return;
+    const groups = orderedCategories(state.readyEffects).map((category) => {
+      const group = document.createElement("div");
+      group.className = "index-group";
+      group.dataset.category = category;
+
+      const heading = document.createElement("h3");
+      heading.className = "index-cat";
+      heading.textContent = category;
+
+      const list = document.createElement("ul");
+      list.className = "index-names";
+
+      for (const fx of state.readyEffects.filter((item) => item.category === category)) {
+        const item = document.createElement("li");
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "fx";
+        btn.dataset.name = fx.name;
+        btn.textContent = fx.title;
+        btn.addEventListener("click", () => {
+          const idx = state.readyEffects.findIndex((item) => item.name === fx.name);
+          if (idx < 0) return;
+          selectStage(idx);
+          if (!stage) return;
+          const rect = stage.getBoundingClientRect();
+          const viewport = window.innerHeight || document.documentElement.clientHeight;
+          if (rect.bottom < 0 || rect.top > viewport) {
+            stage.scrollIntoView({
+              behavior: reducedMotion ? "auto" : "smooth",
+              block: "center",
+            });
+          }
+        });
+        item.append(btn);
+        list.append(item);
+      }
+
+      group.append(heading, list);
+      return group;
+    });
+
+    effectIndex.replaceChildren(...groups);
+  }
+
+  function applyFilters() {
+    if (!effectIndex) return;
+    const query = state.query.trim().toLowerCase();
+    let matchedTotal = 0;
+
+    effectIndex.querySelectorAll(".index-group").forEach((group) => {
+      const category = group.dataset.category;
+      const categoryMatch = state.category === "All" || category === state.category;
+      group.hidden = !categoryMatch;
+      if (!categoryMatch) return;
+
+      let groupMatches = 0;
+      group.querySelectorAll(".fx").forEach((btn) => {
+        const fx = state.readyByName.get(btn.dataset.name);
+        const match = !query || (fx && effectMatches(fx, query));
+        btn.classList.toggle("is-dim", Boolean(query) && !match);
+        if (match) groupMatches += 1;
+      });
+
+      group.classList.toggle("is-dim", Boolean(query) && groupMatches === 0);
+      matchedTotal += groupMatches;
+    });
+
+    if (emptyState) emptyState.hidden = matchedTotal > 0;
+
+    if (catalogCount) {
+      if (query || state.category !== "All") {
+        catalogCount.textContent = `${matchedTotal} / ${state.readyEffects.length}`;
+      } else {
+        catalogCount.textContent = String(state.readyEffects.length);
       }
     }
   }
 
-  function mountCardPlayer(wrap, entry, autoPlay) {
-    if (entry.player) return;
-    entry.player = createPlayer(wrap, entry.effect, {
-      autoPlay,
-      controls: false,
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      state.query = searchInput.value;
+      applyFilters();
     });
   }
 
-  function setupCardObserver() {
-    state.observer = new IntersectionObserver(
-      (entries) => {
-        for (const io of entries) {
-          const entry = state.cardPlayers.get(io.target);
-          if (!entry) continue;
-          entry.visible = io.isIntersecting;
+  // ── Work-in-progress effects ────────────────────────────────────────────
 
-          if (io.isIntersecting) {
-            if (state.section !== "showcase") continue;
-            if (reducedMotion) {
-              if (!entry.player && !io.target.querySelector(".reduced-play-btn")) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "reduced-play-btn";
-                btn.textContent = "Play preview";
-                btn.addEventListener("click", () => mountCardPlayer(io.target, entry, true));
-                io.target.replaceChildren(btn);
-              }
-            } else {
-              if (!entry.player) {
-                mountCardPlayer(io.target, entry, true);
-              } else {
-                try {
-                  entry.player.play();
-                } catch {
-                  // ignore
-                }
-              }
-            }
-          } else if (entry.player) {
-            try {
-              entry.player.pause();
-            } catch {
-              // ignore
-            }
-          }
-        }
-      },
-      { rootMargin: "140px 0px", threshold: 0.01 }
+  function renderWip() {
+    if (!wipSection || !wipList) return;
+    const wip = state.allEffects.filter((fx) => !fx.ready);
+    if (wip.length === 0) {
+      wipSection.hidden = true;
+      wipList.replaceChildren();
+      return;
+    }
+
+    if (wipNote) {
+      wipNote.textContent = `${wip.length} effects being tuned to match originals`;
+    }
+    wipList.replaceChildren(
+      ...wip.map((fx) => {
+        const span = document.createElement("span");
+        span.className = "wip-item";
+        span.textContent = fx.title;
+        return span;
+      })
     );
+    wipSection.hidden = false;
   }
 
-  function renderFilterBar() {
-    const counts = new Map();
-    for (const fx of state.effects) {
-      counts.set(fx.category, (counts.get(fx.category) || 0) + 1);
-    }
-
-    const categories = ["All", ...CATEGORY_ORDER.filter((c) => counts.has(c))];
-    const chips = categories.map((cat) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.role = "tab";
-      btn.className = "filter-chip" + (state.category === cat ? " is-active" : "");
-      btn.setAttribute("aria-selected", String(state.category === cat));
-      btn.textContent = cat;
-      const countSpan = document.createElement("span");
-      countSpan.className = "filter-count";
-      countSpan.textContent = String(cat === "All" ? state.effects.length : counts.get(cat));
-      btn.append(countSpan);
-      btn.addEventListener("click", () => {
-        state.category = cat;
-        renderFilterBar();
-        renderGallery();
-      });
-      return btn;
-    });
-    filterBar.replaceChildren(...chips);
-  }
-
-  function renderGallery() {
-    disposeAllCards();
-    setupCardObserver();
-
-    const q = state.query.trim().toLowerCase();
-    state.filtered = state.effects.filter((fx) => {
-      if (state.category !== "All" && fx.category !== state.category) return false;
-      if (!q) return true;
-      return (
-        fx.name.toLowerCase().includes(q) ||
-        fx.title.toLowerCase().includes(q) ||
-        fx.category.toLowerCase().includes(q) ||
-        fx.summary.toLowerCase().includes(q)
-      );
-    });
-
-    catalogCount.textContent =
-      state.filtered.length === state.effects.length
-        ? String(state.effects.length)
-        : `${state.filtered.length} / ${state.effects.length}`;
-
-    emptyState.hidden = state.filtered.length > 0;
-
-    const indexByName = new Map(state.effects.map((fx, i) => [fx.name, i]));
-    const frag = document.createDocumentFragment();
-
-    for (const fx of state.filtered) {
-      const card = document.createElement("article");
-      card.className = "effect-card";
-
-      const playerWrap = document.createElement("div");
-      playerWrap.className = "card-player-wrap";
-      playerWrap.innerHTML = '<div class="terminal-skeleton">Waiting…</div>';
-
-      const entry = { effect: fx, player: null, visible: false };
-      state.cardPlayers.set(playerWrap, entry);
-
-      const foot = document.createElement("div");
-      foot.className = "card-foot";
-
-      const row = document.createElement("div");
-      row.className = "card-row";
-
-      const title = document.createElement("span");
-      title.className = "card-title";
-      title.textContent = fx.title;
-
-      const actions = document.createElement("div");
-      actions.className = "card-actions";
-
-      const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "ghost-btn";
-      copyBtn.setAttribute("data-copy", fx.snippet);
-      copyBtn.title = "Copy Go snippet";
-      copyBtn.textContent = "Copy";
-
-      const replayBtn = document.createElement("button");
-      replayBtn.type = "button";
-      replayBtn.className = "ghost-btn";
-      replayBtn.textContent = "Replay";
-      replayBtn.addEventListener("click", () => {
-        if (!entry.player) {
-          mountCardPlayer(playerWrap, entry, true);
-        } else {
-          entry.player.seek(0);
-          entry.player.play();
-        }
-      });
-
-      const stageBtn = document.createElement("button");
-      stageBtn.type = "button";
-      stageBtn.className = "ghost-btn";
-      stageBtn.textContent = "Stage";
-      stageBtn.addEventListener("click", () => {
-        selectStage(indexByName.get(fx.name) || 0);
-        window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-      });
-
-      actions.append(copyBtn, replayBtn, stageBtn);
-      row.append(title, actions);
-
-      const summary = document.createElement("p");
-      summary.className = "card-summary";
-      summary.textContent = fx.summary;
-
-      foot.append(row, summary);
-      card.append(playerWrap, foot);
-      frag.append(card);
-
-      state.observer.observe(playerWrap);
-    }
-
-    galleryGrid.replaceChildren(frag);
-  }
-
-  searchInput.addEventListener("input", () => {
-    state.query = searchInput.value;
-    renderGallery();
-  });
-
-  // ── Docs Section ───────────────────────────────────────────────────────
+  // ── Docs Section ────────────────────────────────────────────────────────
 
   function renderDocsNav() {
     docsNav.replaceChildren(
@@ -562,6 +553,97 @@
         return li;
       })
     );
+  }
+
+  function slugify(text) {
+    return String(text || "")
+      .toLowerCase()
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/\s+/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  }
+
+  function buildToc(root) {
+    if (!docsToc || !docsTocList) return;
+
+    if (state.tocObserver) {
+      state.tocObserver.disconnect();
+      state.tocObserver = null;
+    }
+    docsTocList.replaceChildren();
+
+    const headings = Array.from(root.querySelectorAll("h2, h3"));
+    if (headings.length < 2) {
+      docsToc.hidden = true;
+      return;
+    }
+
+    const used = new Set();
+    const links = [];
+    const fragment = document.createDocumentFragment();
+
+    for (const heading of headings) {
+      const base = slugify(heading.textContent) || "section";
+      let id = base;
+      let suffix = 2;
+      while (used.has(id)) {
+        id = `${base}-${suffix}`;
+        suffix += 1;
+      }
+      used.add(id);
+      heading.id = id;
+
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.href = `#${id}`;
+      a.textContent = heading.textContent;
+      a.dataset.target = id;
+      if (heading.tagName === "H3") a.classList.add("toc-h3");
+      a.addEventListener("click", (e) => {
+        // The hash router owns #docs/<slug>; never rewrite window.location.hash.
+        e.preventDefault();
+        const target = document.getElementById(id);
+        if (target) {
+          target.scrollIntoView({
+            behavior: reducedMotion ? "auto" : "smooth",
+            block: "start",
+          });
+        }
+      });
+      li.append(a);
+      fragment.append(li);
+      links.push(a);
+    }
+
+    docsTocList.append(fragment);
+    docsToc.hidden = false;
+
+    if (!("IntersectionObserver" in window)) return;
+
+    const visible = new Set();
+    state.tocObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        let activeId = null;
+        for (const heading of headings) {
+          if (visible.has(heading.id)) {
+            activeId = heading.id;
+            break;
+          }
+        }
+        if (!activeId) return;
+        for (const link of links) {
+          link.classList.toggle("is-active", link.dataset.target === activeId);
+        }
+      },
+      { rootMargin: "-88px 0px -68% 0px", threshold: 0 }
+    );
+    headings.forEach((heading) => state.tocObserver.observe(heading));
   }
 
   function enhanceDocDOM(root, page) {
@@ -626,11 +708,13 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "ghost-btn code-copy";
+      btn.className = "code-copy";
       btn.textContent = "Copy";
       btn.addEventListener("click", () => copyText(code.textContent || "", btn));
       wrap.append(btn);
     });
+
+    buildToc(root);
   }
 
   async function loadDoc(slug) {
@@ -651,6 +735,7 @@
       } catch {
         docsContent.innerHTML =
           '<p class="docs-loading">Could not load this page locally. Run the site build step or view the file on GitHub.</p>';
+        if (docsToc) docsToc.hidden = true;
         return;
       }
     }
@@ -666,7 +751,7 @@
     enhanceDocDOM(docsContent, page);
   }
 
-  // ── Hash Router ────────────────────────────────────────────────────────
+  // ── Hash Router ─────────────────────────────────────────────────────────
 
   function applyRoute() {
     const raw = (window.location.hash || "#showcase").replace(/^#/, "");
@@ -698,7 +783,7 @@
 
   window.addEventListener("hashchange", applyRoute);
 
-  // ── Keyboard Shortcuts ─────────────────────────────────────────────────
+  // ── Keyboard Shortcuts ──────────────────────────────────────────────────
 
   document.addEventListener("keydown", (e) => {
     const inInput =
@@ -708,19 +793,19 @@
 
     if (e.key === "/" && !inInput && state.section === "showcase") {
       e.preventDefault();
-      searchInput.focus();
+      if (searchInput) searchInput.focus();
       return;
     }
 
     if (e.key === "Escape" && inInput && document.activeElement === searchInput) {
       searchInput.value = "";
       state.query = "";
-      renderGallery();
+      applyFilters();
       searchInput.blur();
       return;
     }
 
-    if (inInput || sponsorDialog.open || state.section !== "showcase") return;
+    if (inInput || (sponsorDialog && sponsorDialog.open) || state.section !== "showcase") return;
 
     if (e.key === "ArrowLeft") {
       selectStage(state.stageIndex - 1);
@@ -731,7 +816,7 @@
     }
   });
 
-  // ── Boot ───────────────────────────────────────────────────────────────
+  // ── Boot ────────────────────────────────────────────────────────────────
 
   async function boot() {
     initTheme();
@@ -742,16 +827,23 @@
     try {
       const res = await fetch("casts/manifest.json");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      state.effects = await res.json();
+      const manifest = await res.json();
+      state.allEffects = Array.isArray(manifest) ? manifest : [];
     } catch {
       stagePlayerEl.innerHTML =
         '<div class="terminal-skeleton">Run <code>go run ./scripts/gencasts -out site/casts</code> to generate recordings.</div>';
       return;
     }
 
-    renderFeaturedStrip();
-    renderFilterBar();
-    renderGallery();
+    let ready = state.allEffects.filter((fx) => fx.ready);
+    if (ready.length === 0) ready = state.allEffects.slice();
+    state.readyEffects = ready;
+    state.readyByName = new Map(ready.map((fx) => [fx.name, fx]));
+
+    renderCategoryChips();
+    renderIndex();
+    renderWip();
+    applyFilters();
     selectStage(0);
   }
 

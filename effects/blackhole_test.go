@@ -35,14 +35,44 @@ func TestBlackholeEdgeCases(t *testing.T) {
 
 func TestBlackholeOptions(t *testing.T) {
 	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Blackhole(effects.WithBlackholeDuration(0))
+		def := effects.Blackhole()
+		zero := effects.Blackhole(effects.WithBlackholeDuration(0))
+		fDef := tarang.NewFrame(2, 1)
+		fZero := tarang.NewFrame(2, 1)
+		target := tarang.ParseTarget("ab", 2, 1)
+		def.Init(target, 1)
+		zero.Init(target, 1)
+
+		var doneDef, doneZero bool
+		for range 1200 {
+			_, doneDef = def.Step(16666667*time.Nanosecond, fDef)
+			_, doneZero = zero.Step(16666667*time.Nanosecond, fZero)
+			if doneDef != doneZero {
+				t.Fatalf("WithBlackholeDuration(0) completion diverged from default: def=%v zero=%v", doneDef, doneZero)
+			}
+			if doneDef {
+				break
+			}
+		}
+		if !doneDef {
+			t.Fatal("default Blackhole did not finish within 20s")
+		}
+		if fDef.PlainString() != fZero.PlainString() {
+			t.Fatalf("final frame diverged: def=%q zero=%q", fDef.PlainString(), fZero.PlainString())
+		}
+	})
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Blackhole(effects.WithBlackholeDuration(2 * time.Second))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1899*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1900ms default duration")
+		if _, dn := fx.Step(1999*time.Millisecond, f); dn {
+			t.Fatal("finished before explicit 2s duration")
 		}
 		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1900ms default duration")
+			t.Fatal("did not finish at explicit 2s duration")
+		}
+		if got := f.PlainString(); got != "ab" {
+			t.Fatalf("final plain = %q, want %q", got, "ab")
 		}
 	})
 	t.Run("star color is applied", func(t *testing.T) {
@@ -63,10 +93,15 @@ func TestBlackholeOptions(t *testing.T) {
 	})
 	t.Run("custom gradient settles", func(t *testing.T) {
 		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
-		p := tarang.New("ab", effects.Blackhole(effects.WithBlackholeGradient(g)), tarang.WithSeed(1), tarang.WithMaxStep(3*time.Second))
-		p.Advance(1900 * time.Millisecond)
+		p := tarang.New("ab", effects.Blackhole(effects.WithBlackholeGradient(g)), tarang.WithSeed(1), tarang.WithMaxStep(time.Second))
+		for range 30 {
+			if p.Done() {
+				break
+			}
+			p.Advance(500 * time.Millisecond)
+		}
 		if !p.Done() {
-			t.Fatal("effect did not finish at the default duration")
+			t.Fatal("effect did not finish within 15s")
 		}
 		if !strings.Contains(p.View(), "38;2;9;8;7") {
 			t.Fatalf("final view missing custom gradient: %q", p.View())

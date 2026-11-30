@@ -18,31 +18,31 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/vyrx-dev/tarang"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
 const (
-	castWidth  = 62
-	castHeight = 9
-	// contentTop and contentLeft place the 59x7 sample text inside the 62x9
-	// terminal with one row and one column of breathing room.
-	contentTop  = 2
-	contentLeft = 2
-	// maxFrames guards against effects that never report done.
-	maxFrames = 300
+	castWidth  = 96
+	castHeight = 26
+	// maxFrames guards against effects that never report done. At 60fps this
+	// is a full minute, which is comfortably longer than any built-in effect.
+	maxFrames = 3600
 )
 
-// sampleText is the shared 59x7 banner used by every preview. It exercises
-// block art, sentences, and Unicode line drawing in one target.
-const sampleText = ` ▀█▀ ▄▀█ █▀█ ▄▀█ █▄░█ █▀▀
- ░█░ █▀█ █▀▄ █▀█ █░▀█ █▄█   v0.1 · zero-alloc Go TUI text
+// sampleText is the shared banner used by every preview. It mixes block art
+// with plain sentences so each effect shows how it treats both.
+const sampleText = ` ████████╗ █████╗ ██████╗  █████╗ ███╗   ██╗ ██████╗
+ ╚══██╔══╝██╔══██╗██╔══██╗██╔══██╗████╗  ██║██╔════╝
+    ██║   ███████║██████╔╝███████║██╔██╗ ██║██║  ███╗
+    ██║   ██╔══██║██╔══██╗██╔══██║██║╚██╗██║██║   ██║
+    ██║   ██║  ██║██║  ██║██║  ██║██║ ╚████║╚██████╔╝
+    ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝
 
- Smooth terminal animations driven by your own render loop.
- Works in Bubble Tea v2, Lip Gloss, tcell, and plain stdio.
- ──────────────────────────────────────────────────────────
- ◈ 38 effects   ◈ 0 allocs/op   ◈ NO_COLOR & REDUCED_MOTION`
+ Terminal text animations for Go.
+ Your loop owns the clock; Tarang renders every frame.`
 
 // catalog describes an effect's published metadata and default runtime.
 type catalogEntry struct {
@@ -51,6 +51,11 @@ type catalogEntry struct {
 	Summary  string
 	Snippet  string
 	Duration time.Duration
+	// Ready reports whether the recording has passed side-by-side fidelity
+	// verification against the reference effect.
+	Ready bool
+	// Colors are the effect's authentic default hex color stops.
+	Colors []string
 }
 
 // catalog is the single source of truth for manifest metadata. Every effect in
@@ -62,6 +67,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sweeps staggered horizontal and vertical light beams across the text",
 		Snippet:  "tarang.New(text, effects.Beams())",
 		Duration: 1400 * time.Millisecond,
+		Ready:    true,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"binarypath": {
 		Title:    "BinaryPath",
@@ -69,6 +76,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sends 0/1 bit streams along Manhattan paths into each glyph",
 		Snippet:  "tarang.New(text, effects.BinaryPath())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#00d500", "#007500", "#45bf55", "#95ed87"},
 	},
 	"blackhole": {
 		Title:    "Blackhole",
@@ -76,6 +85,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Scatters text into stars, forms an event horizon, then explodes glyphs home",
 		Snippet:  "tarang.New(text, effects.Blackhole())",
 		Duration: 1900 * time.Millisecond,
+		Ready:    true,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff", "#ffcc0d", "#ff194d"},
 	},
 	"bouncyballs": {
 		Title:    "BouncyBalls",
@@ -83,6 +94,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Drops glyphs as bouncing balls that morph back on landing",
 		Snippet:  "tarang.New(text, effects.BouncyBalls())",
 		Duration: 1400 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#f8ffae", "#43c6ac", "#d1f4a5", "#96e2a4"},
 	},
 	"bubbles": {
 		Title:    "Bubbles",
@@ -90,6 +103,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Floats text in drifting bubble rings and pops them in turn",
 		Snippet:  "tarang.New(text, effects.Bubbles())",
 		Duration: 1700 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#d33aff", "#7395c4", "#43c2a7", "#02ff7f"},
 	},
 	"burn": {
 		Title:    "Burn",
@@ -97,6 +112,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Ignites text from the bottom and cools glyphs back into place",
 		Snippet:  "tarang.New(text, effects.Burn())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#00c3ff", "#ffff1c", "#fe650d", "#8a003c"},
 	},
 	"colorshift": {
 		Title:    "ColorShift",
@@ -104,6 +121,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Moves a gradient wave across static glyphs",
 		Snippet:  "tarang.New(text, effects.ColorShift())",
 		Duration: 1500 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#e81416", "#ffa500", "#faeb36", "#79c314", "#487de7"},
 	},
 	"crumble": {
 		Title:    "Crumble",
@@ -111,6 +130,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Dissolves text into dust, vacuums it upward, and streams it back",
 		Snippet:  "tarang.New(text, effects.Crumble())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#5ce1ff", "#ff8c00", "#ffffff"},
 	},
 	"decrypt": {
 		Title:    "Decrypt",
@@ -118,6 +139,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Scrambles glyphs randomly before locking the text",
 		Snippet:  "tarang.New(text, effects.Decrypt())",
 		Duration: 1200 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#008000", "#00cb00", "#00ff00", "#eda000"},
 	},
 	"errorcorrect": {
 		Title:    "ErrorCorrect",
@@ -125,6 +148,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Starts with glyph pairs swapped, then slides and flashes them home",
 		Snippet:  "tarang.New(text, effects.ErrorCorrect())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#e74c3c", "#45bf55", "#8a008a", "#00d1ff"},
 	},
 	"expand": {
 		Title:    "Expand",
@@ -132,6 +157,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Grows glyphs outward from the canvas center",
 		Snippet:  "tarang.New(text, effects.Expand())",
 		Duration: 1100 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"fireworks": {
 		Title:    "Fireworks",
@@ -139,6 +166,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Launches shells that burst near glyph clusters and settle them",
 		Snippet:  "tarang.New(text, effects.Fireworks())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#88f7e2", "#44d492", "#f5eb67", "#ffa15c", "#fa233e"},
 	},
 	"highlight": {
 		Title:    "Highlight",
@@ -146,6 +175,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sweeps a specular band across text drawn in its final gradient",
 		Snippet:  "tarang.New(text, effects.Highlight())",
 		Duration: 1200 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"laseretch": {
 		Title:    "LaserEtch",
@@ -153,6 +184,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Etches glyphs row by row with a laser beam",
 		Snippet:  "tarang.New(text, effects.LaserEtch())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ffffff", "#376cff", "#ffe680", "#ff7b00"},
 	},
 	"matrix": {
 		Title:    "Matrix",
@@ -160,6 +193,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Falling digital rain resolves into the target text",
 		Snippet:  "tarang.New(text, effects.Matrix())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#92be92", "#185318", "#dbffdb", "#336b33"},
 	},
 	"middleout": {
 		Title:    "MiddleOut",
@@ -167,6 +202,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands glyphs from the canvas center in two phases",
 		Snippet:  "tarang.New(text, effects.MiddleOut())",
 		Duration: 1300 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ffffff", "#8a008a", "#00d1ff"},
 	},
 	"orbitingvolley": {
 		Title:    "OrbitingVolley",
@@ -174,6 +211,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Fires glyphs inward from four perimeter launchers",
 		Snippet:  "tarang.New(text, effects.OrbitingVolley())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ffa15c", "#44d492", "#ffffff"},
 	},
 	"overflow": {
 		Title:    "Overflow",
@@ -181,6 +220,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Scrolls shuffled rows upward before settling the real rows",
 		Snippet:  "tarang.New(text, effects.Overflow())",
 		Duration: 1500 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#f2ebc0", "#8dbfb3", "#8a008a", "#00d1ff"},
 	},
 	"pour": {
 		Title:    "Pour",
@@ -188,6 +229,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Slides glyphs in from outside the canvas in a serpentine sweep",
 		Snippet:  "tarang.New(text, effects.Pour())",
 		Duration: 1400 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ffffff", "#8a008a", "#00d1ff"},
 	},
 	"print": {
 		Title:    "Print",
@@ -195,6 +238,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Types text line by line like a dot-matrix printer",
 		Snippet:  "tarang.New(text, effects.Print())",
 		Duration: 1400 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#02b8bd", "#c1f0e3", "#00ffa0"},
 	},
 	"rain": {
 		Title:    "Rain",
@@ -202,6 +247,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Drops glyphs from the top edge into target cells",
 		Snippet:  "tarang.New(text, effects.Rain())",
 		Duration: 1200 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#488bff", "#b2e7de", "#57eaf7"},
 	},
 	"randomsequence": {
 		Title:    "RandomSequence",
@@ -209,6 +256,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals glyphs in a seeded random order",
 		Snippet:  "tarang.New(text, effects.RandomSequence())",
 		Duration: 1100 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"rings": {
 		Title:    "Rings",
@@ -216,6 +265,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Disperses glyphs into concentric rings that spin and release",
 		Snippet:  "tarang.New(text, effects.Rings())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ab48ff", "#e7b2b2", "#fffebd"},
 	},
 	"scattered": {
 		Title:    "Scattered",
@@ -223,6 +274,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Starts glyphs at seeded random cells and converges them home",
 		Snippet:  "tarang.New(text, effects.Scattered())",
 		Duration: 1300 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ff9048", "#ab9dff", "#bdffea"},
 	},
 	"slice": {
 		Title:    "Slice",
@@ -230,6 +283,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Splits text in two halves and slides them together from opposite edges",
 		Snippet:  "tarang.New(text, effects.Slice())",
 		Duration: 1100 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"slide": {
 		Title:    "Slide",
@@ -237,6 +292,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Slides rows or columns from an edge into place",
 		Snippet:  "tarang.New(text, effects.Slide())",
 		Duration: 900 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#833ab4", "#fd1d1d", "#fcb045"},
 	},
 	"smoke": {
 		Title:    "Smoke",
@@ -244,6 +301,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands a smoke front from a seeded origin, revealing glyphs",
 		Snippet:  "tarang.New(text, effects.Smoke())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#7a7a7a", "#242424", "#ffffff", "#8a008a"},
 	},
 	"spotlights": {
 		Title:    "Spotlights",
@@ -251,6 +310,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Roams soft circular lights over dimmed text",
 		Snippet:  "tarang.New(text, effects.Spotlights())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ab48ff", "#e7b2b2", "#fffebd"},
 	},
 	"spray": {
 		Title:    "Spray",
@@ -258,6 +319,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Fires glyphs from a single edge nozzle along curved arcs",
 		Snippet:  "tarang.New(text, effects.Spray())",
 		Duration: 1300 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"swarm": {
 		Title:    "Swarm",
@@ -265,6 +328,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Flies text in as small swarms that peel glyphs off",
 		Snippet:  "tarang.New(text, effects.Swarm())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#31a0d4", "#f2ea79", "#31b900", "#f0ff65"},
 	},
 	"sweep": {
 		Title:    "Sweep",
@@ -272,6 +337,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals text in two passes with a directional sweep",
 		Snippet:  "tarang.New(text, effects.Sweep())",
 		Duration: 1400 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"synthgrid": {
 		Title:    "SynthGrid",
@@ -279,6 +346,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands a synthwave wireframe grid that dissolves into text",
 		Snippet:  "tarang.New(text, effects.SynthGrid())",
 		Duration: 1700 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#cc00cc", "#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"thunderstorm": {
 		Title:    "Thunderstorm",
@@ -286,6 +355,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Dims text under rain, then strikes it with lightning",
 		Snippet:  "tarang.New(text, effects.Thunderstorm())",
 		Duration: 1800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#68a3e8", "#ef5411", "#8a008a", "#00d1ff"},
 	},
 	"typewriter": {
 		Title:    "Typewriter",
@@ -293,6 +364,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals glyphs sequentially with an optional cursor",
 		Snippet:  "tarang.New(text, effects.Typewriter())",
 		Duration: 800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#38bdf8", "#818cf8", "#f472b6"},
 	},
 	"unstable": {
 		Title:    "Unstable",
@@ -300,6 +373,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Jitters glyphs, explodes them outward, then pulls them home",
 		Snippet:  "tarang.New(text, effects.Unstable())",
 		Duration: 1700 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ff9200", "#8a008a", "#00d1ff"},
 	},
 	"vhstape": {
 		Title:    "VHSTape",
@@ -307,6 +382,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Plays text back like an old tape with tracking glitches and snow",
 		Snippet:  "tarang.New(text, effects.VHSTape())",
 		Duration: 1600 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#ab48ff", "#e7b2b2", "#ff0000", "#00ff00"},
 	},
 	"waves": {
 		Title:    "Waves",
@@ -314,6 +391,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sinusoidal block-wave crest sweeps across the text",
 		Snippet:  "tarang.New(text, effects.Waves())",
 		Duration: 1200 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#f0ff65", "#ffb102", "#31a0d4"},
 	},
 	"wipe": {
 		Title:    "Wipe",
@@ -321,6 +400,8 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Directional reveal with a gradient edge",
 		Snippet:  "tarang.New(text, effects.Wipe())",
 		Duration: 800 * time.Millisecond,
+		Ready:    false,
+		Colors:   []string{"#833ab4", "#fd1d1d", "#fcb045"},
 	},
 }
 
@@ -336,39 +417,62 @@ type castHeader struct {
 // manifestEntry is one record in manifest.json. Cast paths are relative to the
 // site root so a browser can request casts/<name>.cast directly.
 type manifestEntry struct {
-	Name       string `json:"name"`
-	Title      string `json:"title"`
-	Category   string `json:"category"`
-	Summary    string `json:"summary"`
-	Snippet    string `json:"snippet"`
-	Cast       string `json:"cast"`
-	DurationMs int64  `json:"durationMs"`
-	Width      int    `json:"width"`
-	Height     int    `json:"height"`
+	Name       string   `json:"name"`
+	Title      string   `json:"title"`
+	Category   string   `json:"category"`
+	Summary    string   `json:"summary"`
+	Snippet    string   `json:"snippet"`
+	Cast       string   `json:"cast"`
+	DurationMs int64    `json:"durationMs"`
+	Width      int      `json:"width"`
+	Height     int      `json:"height"`
+	Ready      bool     `json:"ready"`
+	Colors     []string `json:"colors"`
 }
 
 func main() {
 	out := flag.String("out", "site/casts", "output directory for .cast files and manifest.json")
-	fps := flag.Int("fps", 30, "frames per second, clamped to [10, 60]")
-	hold := flag.Duration("hold", 1500*time.Millisecond, "time to hold the final frame")
+	fps := flag.Int("fps", 60, "frames per second, clamped to [10, 60]")
+	hold := flag.Duration("hold", 1800*time.Millisecond, "time to hold the final frame")
+	only := flag.String("only", "", "optional comma-separated effect names to regenerate (all when empty)")
 	flag.Parse()
 
 	start := time.Now()
-	if err := generate(*out, *fps, *hold); err != nil {
+	if err := generate(*out, *fps, *hold, splitFilter(*only)); err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("generated %d casts in %s\n", len(effects.Names()), time.Since(start).Round(time.Millisecond))
+	fmt.Printf("generated casts in %s\n", time.Since(start).Round(time.Millisecond))
 }
 
-// generate writes every cast and the manifest into outDir. fps is clamped to
-// [10, 60] and negative holds become zero.
-func generate(outDir string, fps int, hold time.Duration) error {
+// splitFilter parses a comma-separated effect filter. Blank entries are
+// ignored and names are lowercased.
+func splitFilter(raw string) []string {
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		name := strings.ToLower(strings.TrimSpace(part))
+		if name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// generate writes casts and the manifest into outDir. fps is clamped to
+// [10, 60] and negative holds become zero. When only is non-empty, just those
+// effects are re-recorded but the manifest still lists every effect.
+func generate(outDir string, fps int, hold time.Duration, only []string) error {
 	fps = clampFPS(fps)
 	if hold < 0 {
 		hold = 0
 	}
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		return fmt.Errorf("create output directory: %w", err)
+	}
+
+	filter := make(map[string]struct{}, len(only))
+	for _, name := range only {
+		filter[name] = struct{}{}
 	}
 
 	dt := time.Second / time.Duration(fps)
@@ -385,9 +489,24 @@ func generate(outDir string, fps int, hold time.Duration) error {
 		}
 
 		path := filepath.Join(outDir, name+".cast")
-		if err := writeCast(path, name, fx, dt, hold); err != nil {
-			return err
+		var elapsed time.Duration
+		_, wanted := filter[name]
+		if len(filter) == 0 || wanted {
+			var err error
+			elapsed, err = writeCast(path, name, fx, dt, hold)
+			if err != nil {
+				return err
+			}
+		} else {
+			// Keep the existing recording; recover its real duration when possible.
+			elapsed = castDuration(path)
 		}
+
+		durationMs := elapsed.Milliseconds()
+		if durationMs == 0 {
+			durationMs = meta.Duration.Milliseconds()
+		}
+
 		entries = append(entries, manifestEntry{
 			Name:       name,
 			Title:      meta.Title,
@@ -395,9 +514,11 @@ func generate(outDir string, fps int, hold time.Duration) error {
 			Summary:    meta.Summary,
 			Snippet:    meta.Snippet,
 			Cast:       "casts/" + name + ".cast",
-			DurationMs: meta.Duration.Milliseconds(),
+			DurationMs: durationMs,
 			Width:      castWidth,
 			Height:     castHeight,
+			Ready:      meta.Ready,
+			Colors:     meta.Colors,
 		})
 	}
 
@@ -424,11 +545,11 @@ func clampFPS(fps int) int {
 	return fps
 }
 
-// writeCast records one effect to path and returns any write error.
-func writeCast(path, name string, fx tarang.Effect, dt, hold time.Duration) (err error) {
+// writeCast records one effect to path and returns the animation duration.
+func writeCast(path, name string, fx tarang.Effect, dt, hold time.Duration) (elapsed time.Duration, err error) {
 	f, err := os.Create(path)
 	if err != nil {
-		return fmt.Errorf("create cast %s: %w", name, err)
+		return 0, fmt.Errorf("create cast %s: %w", name, err)
 	}
 	defer func() {
 		if closeErr := f.Close(); err == nil && closeErr != nil {
@@ -437,18 +558,50 @@ func writeCast(path, name string, fx tarang.Effect, dt, hold time.Duration) (err
 	}()
 
 	w := bufio.NewWriter(f)
-	if err := writeCastStream(w, name, fx, dt, hold); err != nil {
-		return err
+	if elapsed, err = writeCastStream(w, name, fx, dt, hold); err != nil {
+		return 0, err
 	}
 	if err := w.Flush(); err != nil {
-		return fmt.Errorf("flush cast %s: %w", name, err)
+		return 0, fmt.Errorf("flush cast %s: %w", name, err)
 	}
-	return nil
+	return elapsed, nil
+}
+
+// castDuration returns the timestamp of the last drawn frame in an existing
+// cast so a partial regeneration keeps accurate metadata. The final hold event
+// carries empty data and is skipped. Missing or malformed files return zero,
+// which callers replace with the catalog default.
+func castDuration(path string) time.Duration {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return 0
+	}
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	for i := len(lines) - 1; i >= 1; i-- {
+		var event []any
+		if err := json.Unmarshal([]byte(lines[i]), &event); err != nil {
+			return 0
+		}
+		if len(event) != 3 {
+			return 0
+		}
+		data, ok := event[2].(string)
+		if !ok || data == "" {
+			continue
+		}
+		at, ok := event[0].(float64)
+		if !ok {
+			return 0
+		}
+		return time.Duration(at * float64(time.Second))
+	}
+	return 0
 }
 
 // writeCastStream emits the header, the initial clear-and-draw event, one event
-// per changed frame, and a final empty event that holds the finished text.
-func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.Duration) error {
+// per changed frame, and a final empty event that holds the finished text. It
+// returns the animation duration before the hold.
+func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.Duration) (time.Duration, error) {
 	header := castHeader{
 		Version: 2,
 		Width:   castWidth,
@@ -457,16 +610,17 @@ func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.D
 		Env:     map[string]string{"TERM": "xterm-256color"},
 	}
 	if err := writeJSONLine(w, header); err != nil {
-		return fmt.Errorf("write header %s: %w", name, err)
+		return 0, fmt.Errorf("write header %s: %w", name, err)
 	}
 
-	p := tarang.New(sampleText, fx,
+	p := tarang.New(centerText(sampleText, castWidth, castHeight), fx,
 		tarang.WithSeed(1),
+		tarang.WithSize(castWidth, castHeight),
 		tarang.WithColorProfile(tarang.ProfileTrueColor),
 	)
 	initial := "\x1b[?25l\x1b[2J" + renderFrame(p.View())
 	if err := writeEvent(w, 0, initial); err != nil {
-		return fmt.Errorf("write initial frame %s: %w", name, err)
+		return 0, fmt.Errorf("write initial frame %s: %w", name, err)
 	}
 
 	last := p.View()
@@ -477,15 +631,15 @@ func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.D
 			continue
 		}
 		if err := writeEvent(w, p.Elapsed(), renderFrame(view)); err != nil {
-			return fmt.Errorf("write frame %s: %w", name, err)
+			return 0, fmt.Errorf("write frame %s: %w", name, err)
 		}
 		last = view
 	}
 
 	if err := writeEvent(w, p.Elapsed()+hold, ""); err != nil {
-		return fmt.Errorf("write hold event %s: %w", name, err)
+		return 0, fmt.Errorf("write hold event %s: %w", name, err)
 	}
-	return nil
+	return p.Elapsed(), nil
 }
 
 // writeEvent emits one asciinema output event as a JSON array.
@@ -505,14 +659,50 @@ func roundSeconds(d time.Duration) float64 {
 	return math.Round(d.Seconds()*1e6) / 1e6
 }
 
-// renderFrame positions every rendered row at column contentLeft and clears the
-// rest of that row, so the preview never scrolls or shifts between frames.
+// centerText centers text both vertically and horizontally inside a
+// width x height canvas. Every non-empty line receives the same left padding so
+// block art keeps its internal alignment.
+func centerText(text string, width, height int) string {
+	lines := strings.Split(text, "\n")
+	maxWidth := 0
+	for _, line := range lines {
+		if w := utf8.RuneCountInString(line); w > maxWidth {
+			maxWidth = w
+		}
+	}
+
+	leftPad := 0
+	if width > maxWidth {
+		leftPad = (width - maxWidth) / 2
+	}
+	topPad := 0
+	if height > len(lines) {
+		topPad = (height - len(lines)) / 2
+	}
+
+	pad := strings.Repeat(" ", leftPad)
+	out := make([]string, 0, topPad+len(lines))
+	for i := 0; i < topPad; i++ {
+		out = append(out, "")
+	}
+	for _, line := range lines {
+		if line == "" {
+			out = append(out, "")
+			continue
+		}
+		out = append(out, pad+line)
+	}
+	return strings.Join(out, "\n")
+}
+
+// renderFrame positions every rendered row at column 1 and clears the rest of
+// that row, so the preview never scrolls or shifts between frames.
 func renderFrame(view string) string {
 	lines := strings.Split(view, "\n")
 	var b strings.Builder
 	b.Grow(len(view) + len(lines)*12)
 	for i, line := range lines {
-		fmt.Fprintf(&b, "\x1b[%d;%dH", contentTop+i, contentLeft)
+		fmt.Fprintf(&b, "\x1b[%d;1H", i+1)
 		b.WriteString(line)
 		b.WriteString("\x1b[K")
 	}

@@ -1,10 +1,6 @@
 <div align="center">
   <img src="docs/banner.svg" alt="Tarang" width="420">
-  <p>Text animation for Go terminal UIs</p>
-  <p>
-    <a href="https://pkg.go.dev/github.com/vyrx-dev/tarang"><img src="https://pkg.go.dev/badge/github.com/vyrx-dev/tarang.svg" alt="Go Reference"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-38bdf8.svg" alt="MIT License"></a>
-  </p>
+  <p>Animation library for terminal UIs</p>
 </div>
 
 Tarang turns a string into a terminal animation. Give it text and an effect, advance it from your own render loop, and draw the frame. It works in plain stdio loops as well as Bubble Tea v2, Lip Gloss v2, `tcell`, and `tview` apps.

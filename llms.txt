@@ -1,6 +1,6 @@
 # Tarang
 
-> Text animation for Go terminal UIs. Pass a string and an effect, then advance time from your host's render loop.
+> Animation library for terminal UIs. Pass a string and an effect, then advance time from your host's render loop.
 
 Tarang is a host-agnostic Go library. It never owns the terminal, event loop, or goroutines; it renders animated text into a reusable cell grid or ANSI string.
 

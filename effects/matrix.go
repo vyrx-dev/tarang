@@ -199,22 +199,3 @@ func (m *matrix) drawStream(dst *tarang.Frame, x int, progress float64, frame, h
 		dst.SetRune(x, y, sym, style)
 	}
 }
-
-// fadeColor scales c toward black by f, clamped to [0, 1].
-func fadeColor(c tarang.Color, f float64) tarang.Color {
-	if !c.Set {
-		return c
-	}
-	return tarang.RGB(0, 0, 0).Lerp(c, clamp01(f))
-}
-
-// mixHash returns a deterministic 64-bit hash of three integers.
-func mixHash(a, b, c int) uint64 {
-	h := uint64(a)*0x9e3779b97f4a7c15 ^ uint64(b)*0xc2b2ae3d27d4eb4f ^ uint64(c)*0x165667b19e3779f9
-	h ^= h >> 30
-	h *= 0xbf58476d1ce4e5b9
-	h ^= h >> 27
-	h *= 0x94d049bb133111eb
-	h ^= h >> 31
-	return h
-}

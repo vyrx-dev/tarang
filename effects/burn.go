@@ -192,11 +192,3 @@ func (b *burn) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) {
 	}
 	return true, done
 }
-
-// resizeFloats returns s resized to n, reusing its backing array.
-func resizeFloats(s []float64, n int) []float64 {
-	if cap(s) < n {
-		return make([]float64, n)
-	}
-	return s[:n]
-}

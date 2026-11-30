@@ -1,7 +1,6 @@
 package effects
 
 import (
-	"math"
 	"time"
 
 	"github.com/vyrx-dev/tarang"
@@ -203,8 +202,4 @@ func slideStart(g tarang.Glyph, dir Direction, w, h int) (int, int) {
 	default:
 		return g.X - w, g.Y
 	}
-}
-
-func lerpRound(from, to int, t float64) int {
-	return int(math.Round(float64(from) + (float64(to)-float64(from))*t))
 }

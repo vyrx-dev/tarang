@@ -1,0 +1,39 @@
+# Tarang
+
+> Text animation for Go terminal UIs. Pass a string and an effect, then advance time from your host's render loop.
+
+Tarang is a host-agnostic Go library. It never owns the terminal, event loop, or goroutines; it renders animated text into a reusable cell grid or ANSI string.
+
+## Modules
+
+- `github.com/vyrx-dev/tarang` — core module, Go 1.24+, sole dependency `github.com/rivo/uniseg`.
+- `github.com/vyrx-dev/tarang/adapters/bubbletea` — Bubble Tea v2 adapter, separate module, Go 1.26+.
+
+## API
+
+- `tarang.New(text string, fx tarang.Effect, opts ...tarang.Option) *tarang.Player`
+- `Player.Advance(dt time.Duration) bool`, `Player.View() string`, `Player.Done() bool`, `Player.Pause()`, `Player.Resume()`, `Player.Reset()`, `Player.Resize(w, h int)`, `Player.SetText(text string)`
+- `tarang.Effect` — `Init(target Target, seed uint64)`, `Step(dt time.Duration, dst *Frame) (changed, done bool)`, `Reset()`
+- `tarang.Frame` — cell grid with `Set`, `SetRune`, `SetGlyph`, `AppendANSI`, `WriteANSI`, `String`
+- `tarang.Target` — parsed glyph layout via `ParseTarget(text, width, height)`
+- `tarang.Gradient` — `NewGradient(stops ...Color)`, `At(t float64)`
+- `tarang.FromEnv() Option` — honors `NO_COLOR`, `REDUCED_MOTION`, `TERM=dumb`
+- `effects.Names() []string`, `effects.ByName(name string) (tarang.Effect, bool)`
+- `bttarang.New(text string, fx tarang.Effect, opts ...bttarang.Option) bttarang.Model`
+
+## Behavior
+
+- Input is plain UTF-8; `ParseTarget` segments grapheme clusters, keeps newlines, and drops control and escape bytes.
+- Text is clipped to the grid bounds, never automatically wrapped.
+- After `Init`, effects run at zero allocations per step and `Frame.AppendANSI` is allocation-free.
+- `Player`, `Frame`, and effects are single-goroutine state machines with no internal locks.
+- A finished animation is idle: `Advance` is a no-op, `View` returns a cached string, and the Bubble Tea adapter schedules zero ticks.
+
+## Docs
+
+- [README](README.md)
+- [Effects catalog](docs/EFFECTS.md)
+- [Host integration](docs/INTEGRATION.md)
+- [Public API](docs/API.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Performance budgets](docs/PERF-BUDGETS.md)

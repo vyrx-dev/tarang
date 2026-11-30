@@ -219,11 +219,3 @@ func pourStart(g tarang.Glyph, dir Direction, w, h int) (int, int) {
 		return g.X, g.Y - h
 	}
 }
-
-// resizeInts resizes an int slice to n, reusing its backing array.
-func resizeInts(s []int, n int) []int {
-	if cap(s) < n {
-		return make([]int, n)
-	}
-	return s[:n]
-}

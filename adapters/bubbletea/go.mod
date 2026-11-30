@@ -1,6 +1,6 @@
 module github.com/vyrx-dev/tarang/adapters/bubbletea
 
-go 1.26.5
+go 1.26.0
 
 require (
 	charm.land/bubbletea/v2 v2.2.0

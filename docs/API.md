@@ -1,6 +1,6 @@
 # Tarang Public API
 
-Tarang is a Go text-animation library for TUIs. Pass text and an effect; advance time in your host render loop.
+Tarang is a Go text-animation library for TUIs. Pass text and an effect; advance time in your host render loop. The core module targets Go 1.24+; the Bubble Tea v2 adapter targets Go 1.26+.
 
 ## Quick Start (Standalone, 9 lines)
 
@@ -15,7 +15,7 @@ import (
 )
 
 func main() {
-	p := tarang.New("amit", effects.Waves(), tarang.FromEnv())
+	p := tarang.New("tarang", effects.Waves(), tarang.FromEnv())
 	for !p.Done() {
 		p.Advance(33 * time.Millisecond)
 		fmt.Printf("\r%s", p.View())
@@ -30,7 +30,7 @@ func main() {
 type app struct{ banner bttarang.Model }
 
 func newApp() app {
-	return app{banner: bttarang.New("amit", effects.Slide(), bttarang.WithAutoEnv())}
+	return app{banner: bttarang.New("tarang", effects.Slide(), bttarang.WithAutoEnv())}
 }
 func (a app) Init() tea.Cmd { return a.banner.Init() }
 func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -66,15 +66,23 @@ Import paths:
 
 ## Built-In Effects (`github.com/vyrx-dev/tarang/effects`)
 
-| Effect | Description | Options (with defaults) |
-|---|---|---|
-| `Typewriter` | Reveals glyphs sequentially with optional cursor | `WithTypewriterDuration(800ms)`, `WithTypewriterCursor('▌')`, `WithTypewriterGradient(default)` |
-| `Wipe` | Directional reveal with gradient edge | `WithWipeDuration(800ms)`, `WithWipeDirection(LeftToRight)`, `WithWipeEase(ease.InOutQuad)`, `WithWipeGradient(default)` |
-| `Slide` | Slides rows or columns from edge into place | `WithSlideDuration(900ms)`, `WithSlideDirection(LeftToRight)`, `WithSlideEase(ease.OutCubic)`, `WithSlideStagger(40ms)`, `WithSlideGradient(default)` |
-| `Decrypt` | Scrambles glyphs randomly before locking text | `WithDecryptDuration(1200ms)`, `WithDecryptSymbols(ascii)`, `WithDecryptRate(45ms)`, `WithDecryptGradient(default)` |
-| `Rain` | Drops glyphs from top edge into target cells | `WithRainDuration(1200ms)`, `WithRainEase(ease.OutQuad)`, `WithRainDropColor(cyan)`, `WithRainGradient(default)` |
-| `Waves` | Sinusoidal block-wave crest sweeps across text | `WithWavesDuration(1200ms)`, `WithWavesCount(2)`, `WithWavesWaveGradient(default)`, `WithWavesGradient(default)` |
-| `ColorShift` | Moving gradient wave across static glyphs | `WithColorShiftDuration(1500ms)`, `WithColorShiftLoop(false)`, `WithColorShiftDirection(LeftToRight)`, `WithColorShiftGradient(default)` |
+The package ships 38 effects. Every effect is deterministic for a given seed and settles on the exact target text. Per-effect options and defaults live in [EFFECTS.md](EFFECTS.md).
+
+- **Light and sweeps**: `Beams`, `ColorShift`, `Highlight`, `LaserEtch`, `Spotlights`, `Sweep`, `Wipe`
+- **Motion and geometry**: `Expand`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Rings`, `Slice`, `Slide`, `Spray`
+- **Retro and text**: `BinaryPath`, `Decrypt`, `ErrorCorrect`, `Print`, `RandomSequence`, `Typewriter`, `VHSTape`
+- **Particles and physics**: `BouncyBalls`, `Bubbles`, `Crumble`, `Fireworks`, `Scattered`, `Swarm`, `Unstable`
+- **Organic and weather**: `Burn`, `Rain`, `Smoke`, `Thunderstorm`, `Waves`
+- **Sci-fi and cosmic**: `Blackhole`, `Matrix`, `SynthGrid`
+
+### Effect Registry
+
+```go
+names := effects.Names()          // sorted copy of all 38 canonical names
+fx, ok := effects.ByName("waves") // fresh default instance; false when unknown
+```
+
+`Names` returns lowercase canonical names such as `"waves"` and `"typewriter"`. `ByName` trims surrounding whitespace, lowercases its input, and returns a new default effect each call.
 
 ## Bubble Tea v2 Adapter Options (`adapters/bubbletea`)
 

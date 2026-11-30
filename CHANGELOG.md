@@ -6,8 +6,16 @@ All notable changes to Tarang are documented here. The format follows [Keep a Ch
 
 ### Added
 
-- 31 additional TTE-inspired effects: `Beams`, `BinaryPath`, `Blackhole`, `BouncyBalls`, `Bubbles`, `Burn`, `Crumble`, `ErrorCorrect`, `Expand`, `Fireworks`, `Highlight`, `LaserEtch`, `Matrix`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Print`, `RandomSequence`, `Rings`, `Scattered`, `Slice`, `Smoke`, `Spotlights`, `Spray`, `Swarm`, `Sweep`, `SynthGrid`, `Thunderstorm`, `Unstable`, and `VHSTape`, bringing the built-in catalog to 38 effects.
+- `effects.Names()` and `effects.ByName()` for discovering and constructing the built-in catalog at runtime.
+- 31 additional effects: `Beams`, `BinaryPath`, `Blackhole`, `BouncyBalls`, `Bubbles`, `Burn`, `Crumble`, `ErrorCorrect`, `Expand`, `Fireworks`, `Highlight`, `LaserEtch`, `Matrix`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Print`, `RandomSequence`, `Rings`, `Scattered`, `Slice`, `Smoke`, `Spotlights`, `Spray`, `Swarm`, `Sweep`, `SynthGrid`, `Thunderstorm`, `Unstable`, and `VHSTape`, bringing the built-in catalog to 38 effects.
 - Cross-effect conformance matrix, zero-allocation checks, benchmarks, and degraded-mode tests now cover all 38 effects.
+- Interactive `showcase` and `splash` Bubble Tea examples, plus a multi-line standalone example with `-effect` and `-text` flags.
+
+### Changed
+
+- README rewritten around practical usage, with the effect catalog moved to `docs/EFFECTS.md` and host integration guides moved to `docs/INTEGRATION.md`.
+- Examples now animate `"tarang"` and multi-line banners instead of the old placeholder text.
+- Documented the module split explicitly: core `tarang` supports Go 1.24+, while `adapters/bubbletea` requires Go 1.26+ for `charm.land/bubbletea/v2`.
 
 ## [0.1.0] - 2026-11-30
 

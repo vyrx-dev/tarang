@@ -188,17 +188,3 @@ func (d *decrypt) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) {
 	d.done = d.elapsed >= d.duration
 	return true, d.done
 }
-
-func resizeDurations(s []time.Duration, n int) []time.Duration {
-	if cap(s) < n {
-		return make([]time.Duration, n)
-	}
-	return s[:n]
-}
-
-func resizeRunes(s []rune, n int) []rune {
-	if cap(s) < n {
-		return make([]rune, n)
-	}
-	return s[:n]
-}

@@ -23,6 +23,3 @@ Tarang must let a developer animate text in a few lines, author custom effects e
 ## Alternatives Rejected
 - **Config struct passed to `New`**: Verbose for the common `"amit" + effect` case and harder to evolve compatibly.
 - **Reading `os.Getenv` inside `New`**: Causes flaky tests and violates pure-core determinism.
-
-## Research
-- [R06: API Design and DX](../research/R06-api-dx.md)

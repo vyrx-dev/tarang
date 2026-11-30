@@ -155,10 +155,3 @@ func (r *randomSequence) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) 
 	}
 	return true, done
 }
-
-func resizeColors(s []tarang.Color, n int) []tarang.Color {
-	if cap(s) < n {
-		return make([]tarang.Color, n)
-	}
-	return s[:n]
-}

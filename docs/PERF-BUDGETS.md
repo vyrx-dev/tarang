@@ -9,7 +9,7 @@ T10 calibration (`-count=6` medians; AMD Ryzen 5 5600H, 12 logical CPUs / `GOMAX
 - `go tool pprof -top -alloc_objects` on `BenchmarkEffectStep*` reports no samples in `Player.Advance`, `Player.AppendANSI`, or any effect `Step`.
 - Slowest effect: `colorshift` at `144.0 µs/op` (80×24) and `803.2 µs/op` (200×60).
 
-R05 probe baseline (`scratch/perfprobe`, same host and toolchain, 2026-11-30; see `docs/research/R05-performance.md`):
+Probe baseline (`scratch/perfprobe`, same host and toolchain, 2026-11-30):
 - `80×24` per-cell RGB update + `AppendANSI`: `~90.2 µs/op`, `0 allocs/op`
 - `80×24` uniform-style `AppendANSI`: `~19.4 µs/op`, `0 allocs/op`
 - `200×60` per-cell RGB update + `AppendANSI`: `~562 µs/op`, `0 allocs/op`

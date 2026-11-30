@@ -17,14 +17,14 @@ func advance(p *tarang.Player) {
 }
 
 func ExampleNew() {
-	p := tarang.New("amit", effects.Typewriter(),
+	p := tarang.New("tarang", effects.Typewriter(),
 		tarang.WithColorProfile(tarang.ProfileNone),
 		tarang.WithSeed(42),
 	)
 	advance(p)
 	fmt.Println(p.View())
 	// Output:
-	// amit
+	// tarang
 }
 
 func ExampleSequence() {

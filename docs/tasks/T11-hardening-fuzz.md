@@ -22,7 +22,7 @@ Add native Go `testing.F` fuzz targets for Unicode/ANSI/lifecycle invariants, ve
    - Invariants: never panics; every glyph has `Width` in `{1, 2}`, `X >= 0`, `X+int(Width) <= tg.Width`, `Y >= 0`, `Y < tg.Height`; no C0 control rune or DEL (`0x7f`) appears in any glyph.
 2. `FuzzRenderANSI(f *testing.F)`:
    - Fuzzes `(text, w, h, fgR, fgG, fgB, attr, profile)` clamped to reasonable dimensions (`0..64`, `0..16`).
-   - Invariants: never panics; `ProfileNone` with `Attr == 0` emits zero `\x1b` bytes; styled frames never leave an unterminated SGR at line end (every line containing `\x1b[` ends with `\x1b[0m` before `\n` or EOF); every wide cell (`Width == 2`) is immediately followed by a continuation cell (`Width == 0`).
+   - Invariants: never panics; `ProfileNone` with `Attr == 0` emits zero `\x1b` bytes; styled frames never leave an unterminated SGR at line end (for every line containing `\x1b[`, the last `\x1b[...m` sequence on that line is `\x1b[0m`); every wide cell (`Width == 2`) is immediately followed by a continuation cell (`Width == 0`).
 3. `FuzzPlayerLifecycle(f *testing.F)`:
    - Fuzzes a byte sequence of operations (`Advance`, `Pause`, `Resume`, `Reset`, `Resize`, `SetText`) across effects.
    - Invariants: never panics; `View()` always succeeds; when `Done()`, subsequent `Advance` returns `false`.

@@ -35,3 +35,5 @@ Keep the root module (`github.com/vyrx-dev/tarang`) host-agnostic (core + effect
 - https://github.com/gdamore/tcell (accessed 2026-11-30, `v3.6.0`, `screen.go`, `color.go`, `style.go`) `[T1]`
 - https://github.com/rivo/tview (accessed 2026-11-30, `v0.42.0`, `primitive.go`, `go.mod`) `[T1]`
 - https://go.dev/ref/mod#vcs-find (accessed 2026-11-30, Go Modules multi-module repository layout) `[T1]`
+- https://pkg.go.dev/charm.land/bubbletea/v2 (accessed 2026-11-30, 2,414 importing modules, 20 transitive modules) `[T1]`
+- https://osv.dev (accessed 2026-11-30, 0 known advisories for `charm.land/bubbletea/v2@v2.2.0`) `[T1]`

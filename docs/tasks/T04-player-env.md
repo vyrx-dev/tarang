@@ -34,7 +34,7 @@ Implement `Player`, all functional `Option`s, `EnvOptions`/`FromEnv`, dirty-flag
 6. `View()`:
    - If `p.viewDirty`, rebuild `p.cachedView` via `p.frame.String(p.profile)` and set `p.viewDirty = false`.
    - Return `p.cachedView` (0 allocs when `!p.viewDirty`).
-7. `Resize(w, h)`: store `explicitW = w`, `explicitH = h`, re-parse `target = ParseTarget(p.text, w, h)`, `p.frame.Resize(target.Width, target.Height)`, re-init `fx` (or static draw if reduced/nil), step `0` if active, set `p.viewDirty = true`. Preserve `p.paused` and reset `p.elapsed = 0` when re-initializing active effect (or keep `done = true` if already done? Rule: `Resize` re-runs `fx.Init` + `fx.Step(0)` if `!p.done`; if already `p.done`, redraws static final target with `fx.Init` + fast-forward? Simpler, exact rule: if `p.done` or `reducedMotion` or `fx == nil`, redraw final static target glyphs at new bounds and keep `p.done = true`; if still running, re-init `fx` at new bounds and replay `fx.Step(0, p.frame)`).
+7. `Resize(w, h)`: store `explicitW = w`, `explicitH = h`, re-parse `target = ParseTarget(p.text, w, h)`, `p.frame.Resize(target.Width, target.Height)`, and set `p.viewDirty = true`. If `p.done || p.reducedMotion || p.fx == nil`, redraw static target glyphs with `baseStyle` at the new bounds and keep `p.done = true`. Otherwise re-init `fx.Init(target, p.seed)`, reset `p.elapsed = 0`, and call `_, p.done = p.fx.Step(0, p.frame)` (preserving `p.paused`).
 8. `SetText(text)`: store `p.text = text`, re-parse `target`, resize `frame`, set `p.elapsed = 0`, `p.done = false`, re-init `fx` + initial render (or static draw + `done = true` if reduced/nil), set `p.viewDirty = true`.
 9. `EnvOptions(lookup)`:
    - `NO_COLOR`: if `ok && v != ""` -> `WithColorProfile(ProfileNone)`.
@@ -77,7 +77,7 @@ import (
 	"time"
 )
 
-func TestPlayerLifecycleAndIdleZeroCost(t *testing.T) {
+func TestPlayerIdleZeroCost(t *testing.T) {
 	fx := &stubEffect{ch: 'X', x: 0, target: 2}
 	p := New("hi", fx, WithMaxStep(50*time.Millisecond))
 	if p.Done() || p.Elapsed() != 0 {
@@ -104,6 +104,19 @@ func TestPlayerLifecycleAndIdleZeroCost(t *testing.T) {
 	allocsAdv := testing.AllocsPerRun(100, func() { _ = p.Advance(16 * time.Millisecond) })
 	if allocsView != 0 || allocsAdv != 0 {
 		t.Fatalf("idle allocs: view=%v advance=%v, want 0", allocsView, allocsAdv)
+	}
+}
+
+func TestPlayerViewAllocs(t *testing.T) {
+	fx := &stubEffect{ch: 'X', x: 0, target: 1000}
+	p := New("hi", fx, WithSize(80, 24))
+	_ = p.View() // warmup scratch buffer
+	allocs := testing.AllocsPerRun(50, func() {
+		p.Advance(16 * time.Millisecond)
+		_ = p.View()
+	})
+	if allocs > 1 {
+		t.Fatalf("dirty View() allocs = %v, want <= 1", allocs)
 	}
 }
 

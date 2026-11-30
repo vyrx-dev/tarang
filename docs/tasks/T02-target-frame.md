@@ -21,21 +21,26 @@ Implement UAX #29/UAX #11 text parsing (`ParseTarget` via `rivo/uniseg`) and the
 
 ## Behavior
 1. `ParseTarget` edge cases:
-   - `""` with `(0, 0)` -> `Target{Width: 0, Height: 0, Glyphs: nil}`.
-   - `""` with `(10, 3)` -> `Target{Width: 10, Height: 3, Glyphs: nil}`.
+   - `Target.Text` stores the original raw `text` input string unchanged.
+   - `""` with `(0, 0)` -> `Target{Width: 0, Height: 0, Glyphs: nil, Text: ""}`.
+   - `""` with `(10, 3)` -> `Target{Width: 10, Height: 3, Glyphs: nil, Text: ""}`.
    - `"a\r\nb\rc"` -> 3 lines (`y = 0, 1, 2`).
    - `"\tA"` -> `'A'` at `(4, 0)`, natural width `5`.
    - Wide CJK `"界"` at `x=0` has `Width: 2`; if `width == 1`, `"界"` does not fit (`0+2 > 1`) and is excluded from `Glyphs`.
    - Multi-rune grapheme `"e\u0301"` or `"👨‍👩‍👧‍👦"` sets `Rune: 0`, `Extra: cluster`, `Width: uint8(w)`.
    - Control runes (`\x00`, `\x07`, `\x1b`, `\x7f`) are stripped before segmentation so no raw escape bytes enter `Target`.
-2. `Frame` wide-cell invariants:
+2. `Frame` methods and wide-cell invariants:
+   - `At(x, y)` returns `Cell{}` when out of bounds. `SetRune(x, y, r, style)` writes `Cell{Rune: r, Width: 1, Style: style}`.
+   - `Set` clamps `c.Width > 2` to `2`; cleared wide-cell partners become `Cell{Rune: ' ', Width: 1}` (zero style).
    - Setting a wide glyph (`Width == 2`) at `(0, 0)` writes `(0, 0)` and sets `(1, 0) = Cell{Width: 0}`.
-   - Overwriting `(1, 0)` with `'x'` resets `(0, 0)` to space `' '` (prevents orphaned half-wide glyph).
-   - Overwriting `(0, 0)` with `'x'` resets `(1, 0)` to space `' '`.
+   - Overwriting `(1, 0)` with `'x'` resets `(0, 0)` to `Cell{Rune: ' ', Width: 1}` (prevents orphaned half-wide glyph).
+   - Overwriting `(0, 0)` with `'x'` resets `(1, 0)` to `Cell{Rune: ' ', Width: 1}`.
    - Setting a wide glyph at `(width-1, 0)` is a no-op (never overflows row).
+   - `String(profile)` MUST reuse `f.scratch = f.AppendANSI(f.scratch[:0], profile)` and return `string(f.scratch)` (`<= 1 alloc` in steady state).
+   - `PlainString()` emits plain cell text separated by `\n` (no trailing `\n`, skips `Width == 0`, empty cell `Rune == 0 && Extra == ""` emits `' '`).
 3. `Frame.AppendANSI`:
    - Uses `strconv.AppendUint` and `utf8.AppendRune` directly into `dst`; never calls `fmt.Sprintf` or allocates strings.
-   - Emits exact canonical SGR per `docs/ARCHITECTURE.md` §2.3.
+   - Emits exact canonical SGR per `docs/ARCHITECTURE.md` §2.3, deduplicating FG/BG on the downgraded palette index under `ProfileANSI256`/`ProfileANSI16`.
    - Under `ProfileNone`, suppresses `FG`/`BG` while keeping `Attr`; when `Attr == 0`, emits zero `\x1b` bytes.
    - Under `ProfileANSI16`, FG indices `0..7` emit `30..37`, `8..15` emit `90..97`; BG indices `0..7` emit `40..47`, `8..15` emit `100..107`.
    - Resets `\x1b[0m` before `\n` and at end of frame whenever `cur != Style{}`.

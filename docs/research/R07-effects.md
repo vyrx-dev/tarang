@@ -10,7 +10,7 @@ Inspected all 37 effects in `ChrisBuilds/terminaltexteffects` (`release-0.15.0` 
   3. **Deterministic RNG**: `*rand.Rand` backed by `rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)` passed/seeded in `Init`. Pure stdlib, 0 allocs after init.
 - **Survey of top candidate concepts** (N = visible non-space glyphs, W×H = frame cells):
 
-| Concept | Visual behavior | Algorithm & complexity | Per-frame cost | TUI fit |
+| Concept | Visual behavior | Algorithm & complexity | Per-frame cost `[judgment]` | TUI fit |
 |---|---|---|---|---|
 | **Typewriter** (cf. TTE `print`) | Characters appear left-to-right, top-to-bottom with optional cursor glyph and color fade-in | Elapsed time maps to revealed glyph index; O(N) | Very low (~10 µs) | Status banners, greetings, dialogs |
 | **Wipe** (cf. TTE `wipe`) | Directional sweep (L→R, R→L, T→B, B→T, diagonal) revealing text through a gradient edge | Per-glyph normalized projection vs eased progress `p`; O(N) | Very low (~15 µs) | Headers, panel reveals |

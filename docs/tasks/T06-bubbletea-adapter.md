@@ -19,17 +19,18 @@ Create the independent `adapters/bubbletea` Go module wrapping `tarang.Player` a
 - create `adapters/bubbletea/examples/basic/main.go`: minimal Bubble Tea v2 app animating `"amit"` inside `View()`
 
 ## Behavior
-1. Assign each `New(...)` instance a unique `id` via package-level `atomic.Int64.Add(1)`.
+1. Assign each `New(...)` instance a unique `id` via package-level `atomic.Int64.Add(1)`. Initialize `m.tag = 1` and `m.lastTick = m.now()` in `New` (default clock `time.Now`; `WithClock(nil)` is ignored and keeps `time.Now`).
 2. Default FPS is `30`; `WithFPS(fps)` clamps `< 1` to `1` and `> 120` to `120`. Interval is `time.Second / time.Duration(fps)`.
 3. `WithAutoEnv()` prepends `tarang.FromEnv()` before any `WithPlayerOptions(...)` so explicit caller options override environment variables.
-4. `Init()`: if `m.player.Done() || m.player.Paused()`, return `nil`. Otherwise set `m.lastTick = m.now()`, increment `m.tag`, and return `tea.Tick(m.interval, func(t time.Time) tea.Msg { return TickMsg{ID: m.id, Tag: tag, Time: t} })`.
+4. `Init()` (value receiver — MUST NOT mutate `m`): if `m.player.Done() || m.player.Paused()`, return `nil`. Otherwise capture `id, tag, interval := m.id, m.tag, m.interval` and return `tea.Tick(interval, func(t time.Time) tea.Msg { return TickMsg{ID: id, Tag: tag, Time: t} })`.
 5. `Update(msg)`:
-   - `TickMsg`: if `msg.ID != m.id || msg.Tag != m.tag || m.player.Paused() || m.player.Done()`, return `(m, nil)`. Compute `dt := msg.Time.Sub(m.lastTick)`; if `dt <= 0` use `m.interval`; set `m.lastTick = msg.Time`. Call `m.player.Advance(dt)`. If `m.player.Done()`, increment `m.tag` and return `(m, func() tea.Msg { return DoneMsg{ID: m.id} })` (zero further ticks!). Else increment `m.tag` and return `(m, nextTickCmd)`.
+   - `TickMsg`: if `msg.ID != m.id || msg.Tag != m.tag || m.player.Paused() || m.player.Done()`, return `(m, nil)`. Compute `dt := msg.Time.Sub(m.lastTick)`; if `dt <= 0` use `m.interval`; set `m.lastTick = msg.Time`. Call `m.player.Advance(dt)` and increment `m.tag`. If `m.player.Done()`, return `(m, func() tea.Msg { return DoneMsg{ID: m.id} })` (zero further ticks!). Else capture `id, tag, interval := m.id, m.tag, m.interval` and return `(m, tea.Tick(interval, func(t time.Time) tea.Msg { return TickMsg{ID: id, Tag: tag, Time: t} }))`.
    - `tea.WindowSizeMsg`: if `m.autoResize`, call `m.player.Resize(msg.Width, msg.Height)`. Return `(m, nil)`.
    - Any other `tea.Msg`: return `(m, nil)` immediately with 0 allocations.
 6. `Pause()`: calls `m.player.Pause()` and increments `m.tag` so any in-flight tick is discarded.
 7. `Resume()`: calls `m.player.Resume()`; if `!m.player.Done()`, resets `m.lastTick = m.now()`, increments `m.tag`, and returns next tick `tea.Cmd`; else returns `nil`.
 8. `Reset()` / `SetText(text)`: forwards to `m.player`, increments `m.tag`, resets `m.lastTick = m.now()`; returns next tick `tea.Cmd` iff `!m.player.Done() && !m.player.Paused()`.
+9. `SetSize(width, height int)`: forwards to `m.player.Resize(width, height)`.
 
 ## Acceptance tests
 ```go
@@ -45,17 +46,23 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func TestModelIdleZeroTicksAndStaleRejection(t *testing.T) {
+func TestModelIdleZeroTicks(t *testing.T) {
 	now := time.Unix(1000, 0)
 	clock := func() time.Time { return now }
 
 	m := New("amit",
 		effects.Typewriter(effects.WithTypewriterDuration(100*time.Millisecond)),
-		WithFPS(30),
+		WithFPS(120),
 		WithClock(clock),
 	)
-	if cmd := m.Init(); cmd == nil {
+	initCmd := m.Init()
+	if initCmd == nil {
 		t.Fatal("expected initial tick cmd")
+	}
+	// Executing Init's cmd must produce a TickMsg whose Tag matches caller's m (value receiver safety)
+	firstMsg, ok := initCmd().(TickMsg)
+	if !ok || firstMsg.ID != m.ID() || firstMsg.Tag != m.tag {
+		t.Fatalf("Init cmd produced %#v, want TickMsg{ID:%d, Tag:%d}", firstMsg, m.ID(), m.tag)
 	}
 
 	// Unrelated msg returns nil cmd and 0 allocs

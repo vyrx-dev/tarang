@@ -19,7 +19,7 @@ Read docs/PROGRESS.md and docs/tasks/T00-tooling.md. Execute T00 strictly as spe
 ```text
 /task <Txx-slug.md>
 ```
-For `effort: max` tasks (T02, T10, T12), select model `opencode-go/deepseek-v4.1-flash#max` (or `opencode run --model opencode-go/deepseek-v4.1-flash#max`) before running:
+For `effort: max` tasks (`T02`, `T05P`, `T10`, `T11`), select model `opencode-go/deepseek-v4.1-flash#max` (or `opencode run --model opencode-go/deepseek-v4.1-flash#max`) before running:
 ```text
 Read docs/PROGRESS.md and docs/tasks/<Txx-slug.md>. Follow every contract and acceptance test strictly, run ./scripts/gate.sh, commit per Commits, update docs/PROGRESS.md, and reply in the AGENTS.md report format.
 ```

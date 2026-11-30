@@ -13,33 +13,35 @@ Implement clean-room `Waves` (Tarang's signature wave effect) and `ColorShift` (
 `docs/ARCHITECTURE.md` §2.6, §7; `docs/API.md`; ADR-0006.
 
 ## Files
-- create `effects/waves.go`: `Waves`, `WavesOption`, `WithWavesDuration`, `WithWavesCount`, `WithWavesWaveGradient`, `WithWavesGradient`
+- create `effects/waves.go`: `Waves(opts ...WavesOption) tarang.Effect`, `WavesOption`, `WithWavesDuration(d time.Duration)`, `WithWavesCount(n int)`, `WithWavesWaveGradient(g tarang.Gradient)`, `WithWavesGradient(g tarang.Gradient)`
 - create `effects/waves_test.go`: acceptance tests below, golden checks, edge cases, zero-alloc test
-- create `effects/colorshift.go`: `ColorShift`, `ColorShiftOption`, `WithColorShiftDuration`, `WithColorShiftLoop`, `WithColorShiftDirection`, `WithColorShiftGradient`
+- create `effects/colorshift.go`: `ColorShift(opts ...ColorShiftOption) tarang.Effect`, `ColorShiftOption`, `WithColorShiftDuration(d time.Duration)`, `WithColorShiftLoop(loop bool)`, `WithColorShiftDirection(dir Direction)`, `WithColorShiftGradient(g tarang.Gradient)`
 - create `effects/colorshift_test.go`: acceptance tests below (finite + looping), edge cases, zero-alloc test
 
 ## Behavior
 1. **`Waves`**:
-   - Defaults: `duration = 1200ms`, `count = 2` (clamped `>= 1`), `waveGradient = tarang.NewGradient(tarang.MustHex("#facc15"), tarang.MustHex("#38bdf8"), tarang.MustHex("#818cf8"))`, `gradient = defaultGradient()`.
+   - Defaults: `duration = 1200ms`, `count = 2` (clamped `>= 1`), `waveGradient = tarang.NewGradient(tarang.MustHex("#facc15"), tarang.MustHex("#38bdf8"), tarang.MustHex("#818cf8"))`, `gradient = defaultGradient()`. Ignore `duration <= 0`.
+   - If `len(target.Glyphs) == 0`, `Step` clears `dst` and returns `(true, true)` on first call (`(false, true)` thereafter).
    - Block wave ramp symbols: `waveSymbols = [7]rune{'▁', '▂', '▃', '▄', '▅', '▆', '▇'}`.
-   - In `Init`, precompute normalized column coordinate `colNorm[i] = float64(g.X) / max(1, target.Width-1)` (and row jitter `0.08 * float64(g.Y)/max(1, target.Height-1)` so multi-line text ripples diagonally).
+   - In `Init`, precompute `colNorm[i] = clamp(float64(g.X)/float64(max(1, target.Width-1)) + 0.08*float64(g.Y)/float64(max(1, target.Height-1)), 0, 1)` so multi-line text ripples diagonally.
    - In `Step(dt, dst)`: `p := clamp(elapsed/duration, 0, 1)`. Clear `dst`.
      - Wave window spans `window = 0.45`; wave front travels from `0` to `1 + window`.
-     - For each glyph:
-       - If `p == 1`: draw final `g` with `finalColor`.
+     - For each glyph (`fc := finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)`):
+       - If `p == 1`: draw final `g` with `Style{FG: fc}`.
        - Else compute `local := (p*(1+window) - colNorm[i]) / window`.
        - If `local <= 0`: glyph not reached yet (stays space).
-       - Else if `local < 1`: compute crest `amp := 0.5 * (1 - math.Cos(2*math.Pi*float64(count)*local))`; map `amp in [0, 1]` to index `idx := min(6, int(amp*7))`; draw `waveSymbols[idx]` at `(g.X, g.Y)` with `Style{FG: waveGradient.At(local)}`.
-       - Else (`local >= 1`): draw final `g` with `finalColor`.
+       - Else if `local < 1`: compute crest `amp := 0.5 * (1 - math.Cos(2*math.Pi*float64(count)*local))`; map `amp in [0, 1]` to index `idx := min(6, int(amp*7))`; draw `waveSymbols[idx]` at `(g.X, g.Y)` with `Style{FG: waveGradient.At(local)}` (or zero `Style{}` if `waveGradient.Empty()`).
+       - Else (`local >= 1`): draw final `g` with `Style{FG: fc}`.
      - Done when `elapsed >= duration`.
 2. **`ColorShift`**:
-   - Defaults: `duration = 1500ms`, `loop = false`, `dir = LeftToRight`, `gradient = defaultGradient()`.
-   - In `Init`, precompute `coord[i] in [0, 1]` per `dir` (same projection formula as `Wipe`).
+   - Defaults: `duration = 1500ms`, `loop = false`, `dir = LeftToRight`, `gradient = defaultGradient()`. Ignore `duration <= 0`.
+   - If `len(target.Glyphs) == 0`: clear `dst`; if `!loop`, return `(true, true)` on first call (`(false, true)` thereafter); if `loop`, return `(false, false)`.
+   - In `Init`, precompute `coord[i] = dirNorm(g.X, g.Y, target.Width, target.Height, dir)`.
    - In `Step(dt, dst)`:
      - Advance `elapsed += dt`.
      - If `loop`: `phase = math.Mod(float64(elapsed)/float64(duration), 1.0)`, `done = false` (never finishes!).
      - If `!loop`: `phase = clamp(float64(elapsed)/float64(duration), 0, 1)`, `done = elapsed >= duration`.
-     - Clear `dst`. For each glyph, sample cyclic position `u := math.Mod(coord[i]+phase, 1.0)` (if `!loop && done`, sample exact `coord[i]` so final static gradient is deterministic), draw `g` with `Style{FG: gradient.At(u)}`.
+     - Clear `dst`. For each glyph, sample cyclic position `u := math.Mod(coord[i]+phase, 1.0)` (if `!loop && done`, sample exact `coord[i]` so final static gradient is deterministic), draw `g` with `Style{FG: gradient.At(u)}` (or zero `Style{}` if `gradient.Empty()`).
 
 ## Acceptance tests
 ```go

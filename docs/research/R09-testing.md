@@ -10,7 +10,7 @@
   - Go's native `testing.F` fuzzing (`go test -fuzz=... -fuzztime=15s`) integrates directly into `go test` with zero dependencies `[T1]`.
   - High-value fuzz targets:
     1. `FuzzParseTarget`: arbitrary UTF-8 (invalid bytes, combining marks, ZWJ emoji, CJK, tabs, `\r\n`, control chars, NUL) never panics, every cell width is `0/1/2`, wide cells always pair with a continuation cell (`width == 0`), and line widths never exceed frame bounds.
-    2. `FuzzRenderANSI`: arbitrary cell grids never panic, always end with SGR reset if styled, and `ProfileNone` emits zero `\x1b` bytes.
+    2. `FuzzRenderANSI`: arbitrary cell grids never panic, never leave unterminated SGR at line end (last SGR on any styled line is `\x1b[0m`), and `ProfileNone` with `Attr == 0` emits zero `\x1b` bytes.
     3. `FuzzPlayerLifecycle`: random sequences of `Advance(dt)`, `Resize(w, h)`, `Pause`, `Resume`, `Reset`, `SetText` never panic or leak out-of-bounds indices.
 - **Bubble Tea v2 adapter testing (`teatest/v2`)**:
   - `github.com/charmbracelet/x/exp/teatest/v2` exists on `charmbracelet/x` (`NewTestModel`, `WithInitialTermSize`, `Send`, `FinalModel`, `Output`), but its `go.mod` still pins `v2.0.0-rc.1` and has no stable semver tag yet `[T1]`.

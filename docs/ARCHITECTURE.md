@@ -120,7 +120,7 @@ type Glyph struct {
 type Target struct {
 	Width, Height int
 	Glyphs        []Glyph
-	Text          string
+	Text          string // original raw input passed to ParseTarget
 }
 
 func ParseTarget(text string, width, height int) Target
@@ -169,24 +169,24 @@ func (f *Frame) String(profile ColorProfile) string
 func (f *Frame) PlainString() string
 ```
 
-Wide-cell invariants enforced by `Frame.Set`:
-- Out-of-bounds `(x, y)` or `c.Width == 0` is a no-op.
-- If `c.Width == 2 && x+1 >= f.width`, it is a no-op (never clip half a wide glyph).
-- Before writing `(x, y)`: if existing `(x, y).Width == 0` and `x > 0`, clear `(x-1, y)` to space; if existing `(x, y).Width == 2` and `x+1 < f.width`, clear `(x+1, y)` to space.
-- When writing `c.Width == 2`: if existing `(x+1, y).Width == 2` and `x+2 < f.width`, clear `(x+2, y)` to space; set `(x+1, y) = Cell{Width: 0}`.
+Frame & wide-cell invariants (`Frame.Set`, `At`, `SetRune`, `String`, `PlainString`):
+- `At(x, y)` returns `Cell{}` when out of bounds. `SetRune(x, y, r, style)` writes `Cell{Rune: r, Width: 1, Style: style}` (use `SetGlyph`/`Set` for wide or multi-rune clusters).
+- `Set`: out-of-bounds `(x, y)` or `c.Width == 0` is a no-op; clamp `c.Width > 2` to `2`. If `c.Width == 2 && x+1 >= f.width`, no-op (never clip half a wide glyph).
+- Partner cleanup in `Set`: cleared partners become `Cell{Rune: ' ', Width: 1}`. If existing `(x, y).Width == 0` and `x > 0`, clear `(x-1, y)`; if existing `(x, y).Width == 2` and `x+1 < f.width`, clear `(x+1, y)`. When writing `c.Width == 2`, if existing `(x+1, y).Width == 2` and `x+2 < f.width`, clear `(x+2, y)`, then set `(x+1, y) = Cell{Width: 0}`.
+- `String(profile)` reuses `f.scratch = f.AppendANSI(f.scratch[:0], profile)` and returns `string(f.scratch)`. `PlainString()` emits plain cell text separated by `\n` (no trailing `\n`, skips `Width == 0`, empty cell emits `' '`).
 
 Canonical SGR emission rules (`AppendANSI`):
 - Lines are separated by `'\n'` with no trailing `'\n'`. Empty frames (`width == 0 || height == 0`) append nothing.
 - Continuation cells (`Width == 0`) are skipped.
-- Normalize each cell's `Style` for `profile`: under `ProfileNone`, clear `FG` and `BG` while preserving `Attr`.
-- Track `cur Style` per line (starts zero). Before `'\n'` and at end of frame, if `!cur.IsZero()`, append `\x1b[0m` and reset `cur = Style{}`.
-- When `next != cur`:
+- Normalize each cell's `Style` for `profile`: under `ProfileNone`, clear `FG` and `BG` while preserving `Attr`. Under `ProfileANSI256`/`ProfileANSI16`, deduplicate FG/BG on the downgraded palette index (and `Set` flag), not raw RGB.
+- Track `cur` rendered style per line (starts zero). Before `'\n'` and at end of frame, if `!cur.IsZero()`, append `\x1b[0m` and reset `cur` to zero.
+- When rendered `next != cur`:
   1. If `next.IsZero()`, append `\x1b[0m`.
-  2. Otherwise, if `(cur.Attr &^ next.Attr) != 0`, append `\x1b[0m` and set `cur = Style{}`.
+  2. Otherwise, if `(cur.Attr &^ next.Attr) != 0`, append `\x1b[0m` and reset `cur` to zero.
   3. Emit one combined `\x1b[...m` listing changed parameters separated by `;` in fixed order:
      - Newly set attrs (`next.Attr &^ cur.Attr`): `1` (Bold), `2` (Dim), `3` (Italic), `4` (Underline), `7` (Reverse).
-     - FG if `next.FG != cur.FG`: `39` if unset; else `38;2;r;g;b` (TrueColor), `38;5;n` (ANSI256), or `30+i`/`90+(i-8)` (ANSI16).
-     - BG if `next.BG != cur.BG`: `49` if unset; else `48;2;r;g;b` (TrueColor), `48;5;n` (ANSI256), or `40+i`/`100+(i-8)` (ANSI16).
+     - FG if effective FG changed: `39` if unset; else `38;2;r;g;b` (TrueColor), `38;5;n` (ANSI256), or `30+i`/`90+(i-8)` (ANSI16).
+     - BG if effective BG changed: `49` if unset; else `48;2;r;g;b` (TrueColor), `48;5;n` (ANSI256), or `40+i`/`100+(i-8)` (ANSI16).
   4. Set `cur = next`.
 
 ### 2.4 Effect Interface and Combinators (`effect.go`)
@@ -350,7 +350,7 @@ Create (New) ─▶ [reducedMotion or fx==nil?] ─yes─▶ Finished (Done=true
    Reset() / SetText() ──▶ re-init (Running unless reducedMotion)
 ```
 
-- `Resize(w, h)`: updates explicit size (`w, h`; `<= 0` restores natural sizing), re-parses `Target`, resizes `Frame`, re-initializes `fx` with the same `seed`, and re-steps `fx` with `dt = 0` (preserving `paused`; if `reducedMotion`, redraws static target and keeps `done = true`).
+- `Resize(w, h)`: updates explicit size (`w, h`; `<= 0` restores natural sizing), re-parses `Target`, resizes `Frame`, and marks `viewDirty = true`. If `done || reducedMotion || fx == nil`, redraws static target glyphs at new bounds and keeps `done = true`; otherwise re-initializes `fx` with `(target, seed)`, resets `elapsed = 0`, and calls `fx.Step(0, frame)` (preserving `paused`).
 - `SetText(text)`: updates `text`, re-parses `Target`, resizes `Frame`, resets `elapsed = 0`, re-initializes `fx`, sets `done = false` (or `true` if `reducedMotion`).
 - `Reset()`: sets `elapsed = 0`, `done = false`, calls `fx.Reset()` and `fx.Step(0, frame)` (or static draw if `reducedMotion`), marks `viewDirty = true`.
 

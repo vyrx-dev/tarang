@@ -13,27 +13,32 @@ Implement clean-room `Decrypt` and `Rain` effects in `effects/` using seeded `ma
 `docs/ARCHITECTURE.md` §2.6, §7; `docs/API.md`; ADR-0006.
 
 ## Files
-- create `effects/decrypt.go`: `Decrypt`, `DecryptOption`, `WithDecryptDuration`, `WithDecryptSymbols`, `WithDecryptRate`, `WithDecryptGradient`
+- create `effects/decrypt.go`: `Decrypt(opts ...DecryptOption) tarang.Effect`, `DecryptOption`, `WithDecryptDuration(d time.Duration)`, `WithDecryptSymbols(symbols []rune)`, `WithDecryptRate(d time.Duration)`, `WithDecryptGradient(g tarang.Gradient)`
 - create `effects/decrypt_test.go`: acceptance tests below, determinism check, edge cases, zero-alloc test
-- create `effects/rain.go`: `Rain`, `RainOption`, `WithRainDuration`, `WithRainEase`, `WithRainDropColor`, `WithRainGradient`
+- create `effects/rain.go`: `Rain(opts ...RainOption) tarang.Effect`, `RainOption`, `WithRainDuration(d time.Duration)`, `WithRainEase(fn ease.Func)`, `WithRainDropColor(c tarang.Color)`, `WithRainGradient(g tarang.Gradient)`
 - create `effects/rain_test.go`: acceptance tests below, determinism check, edge cases, zero-alloc test
 
 ## Behavior
 1. **`Decrypt`**:
-   - Defaults: `duration = 1200ms`, `symbols = []rune("!@#$%^&*0123456789ABCDEFabcdef<>?/")`, `rate = 45ms`, `gradient = defaultGradient()`.
-   - In `Init(target, seed)`: seed `rng := newRNG(seed)`; preallocate per-glyph `lockAt []time.Duration` spread across `[duration*0.25, duration]` via deterministic shuffle of glyph indices so every glyph locks by `duration`, plus `curSym []rune` initialized from `symbols`.
-   - In `Step(dt, dst)`: advance `elapsed` and `scrambleAccum`. Whenever `scrambleAccum >= rate`, subtract `rate` (loop or modulo) and pick new random rune from `symbols` for every unlocked glyph (`elapsed < lockAt[i]`).
-   - Clear `dst`: unlocked glyphs draw `curSym[i]` with dim/muted color (`RGB(100, 120, 140)` or zero under empty gradient) and width 1 (wide glyphs draw 1-width scramble symbol safely at `(g.X, g.Y)` until locked); locked glyphs (`elapsed >= lockAt[i]`) draw target `g` with `finalColor`.
-   - Done when `elapsed >= duration` (all glyphs locked to exact target).
-   - `Reset()`: re-seed `rng` from stored `seed`, reset `elapsed = 0`, `scrambleAccum = 0`, and re-initialize `curSym` identically (100% reproducible after `Reset()`!).
+   - Defaults: `duration = 1200ms`, `symbols = []rune("!@#$%^&*0123456789ABCDEFabcdef<>?/")`, `rate = 45ms`, `gradient = defaultGradient()`. Ignore `duration <= 0`, `rate <= 0`, or `len(symbols) == 0`.
+   - In `Init(target, seed)`: store `target`, `seed`; preallocate `lockAt` and `curSym` (`len = n = len(target.Glyphs)`), plus `d.scramblePCG = rand.NewPCG(0, 0)` and `d.scrambleRNG = rand.New(d.scramblePCG)`. Using `lockRNG := newRNG(seed)` (separate from scramble RNG!), shuffle indices `0..n-1` into `order`: if `n == 1`, `lockAt[0] = duration`; if `n > 1`, `lockAt[order[k]] = duration/4 + time.Duration(float64(duration*3/4)*float64(k)/float64(n-1))`. Then call `d.Reset()`.
+   - `Reset()`: re-seed in place via `d.scramblePCG.Seed(d.seed^0x5555555555555555, d.seed^0x9e3779b97f4a7c15)` (0 allocs!), set `d.elapsed = 0`, `d.scrambleAccum = 0`, `d.done = false`, and initialize every `d.curSym[i] = symbols[d.scrambleRNG.IntN(len(symbols))]`. Calling `Init` then `Reset()` produces 100% identical scramble sequences with 0 allocations.
+   - In `Step(dt, dst)`:
+     - If `len(target.Glyphs) == 0`: clear `dst`, mark `done = true`, return `(true, true)` on first call and `(false, true)` thereafter.
+     - Advance `elapsed += dt` and `scrambleAccum += dt`. While `scrambleAccum >= rate`, subtract `rate` and assign `curSym[i] = symbols[scrambleRNG.IntN(len(symbols))]` for each unlocked glyph (`elapsed < lockAt[i]`).
+     - Clear `dst`: unlocked glyphs draw `curSym[i]` with `Style{FG: RGB(100, 120, 140)}` (or zero `Style{}` if `gradient.Empty()`) at `(g.X, g.Y)` width 1; locked glyphs (`elapsed >= lockAt[i]`) draw target `g` with `Style{FG: finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)}`.
+     - Set `done = elapsed >= duration` and return `(true, done)`.
 2. **`Rain`**:
-   - Defaults: `duration = 1200ms`, `easeFn = ease.OutQuad`, `dropColor = tarang.MustHex("#38bdf8")`, `gradient = defaultGradient()`.
-   - In `Init(target, seed)`: seed `rng := newRNG(seed)`; preallocate per-glyph `delay []time.Duration` uniformly in `[0, duration*0.5]` and `fallDur []time.Duration` in `[duration*0.35, duration*0.5]` so `delay[i]+fallDur[i] <= duration`.
-   - In `Step(dt, dst)`: clear `dst`. For each glyph:
-     - If `elapsed < delay[i]`: not spawned yet.
-     - Else if `elapsed < delay[i]+fallDur[i]`: `t := easeFn(float64(elapsed-delay[i]) / float64(fallDur[i]))`; `y := int(math.Round(float64(-1) + t*float64(g.Y+1)))`; draw raindrop glyph `'|'` (or `g` once `t > 0.8`) at `(g.X, y)` colored `dropColor.Lerp(finalColor, t)`.
-     - Else: draw final `g` at `(g.X, g.Y)` with `finalColor`.
-   - Done when `elapsed >= duration`. `Reset()` rewinds timers deterministically without reallocating.
+   - Defaults: `duration = 1200ms`, `easeFn = ease.OutQuad`, `dropColor = tarang.MustHex("#38bdf8")`, `gradient = defaultGradient()`. Ignore `duration <= 0` or `easeFn == nil`.
+   - In `Init(target, seed)`: seed `rng := newRNG(seed)`; preallocate per-glyph `delay []time.Duration` uniformly in `[0, duration/2]` and `fallDur []time.Duration` in `[duration*35/100, duration/2]` so `delay[i]+fallDur[i] <= duration` (clamp `fallDur >= 1`). Call `r.Reset()`.
+   - In `Step(dt, dst)`:
+     - If `len(target.Glyphs) == 0`: clear `dst`, mark `done = true`, return `(true, true)` on first call and `(false, true)` thereafter.
+     - Advance `elapsed += dt`; clear `dst`. For each glyph:
+       - `fc := finalColor(gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)`.
+       - If `elapsed < delay[i]`: not spawned yet.
+       - Else if `elapsed < delay[i]+fallDur[i]`: `t := easeFn(float64(elapsed-delay[i]) / float64(fallDur[i]))`; `y := int(math.Round(-1 + t*float64(g.Y+1)))`; color is `dropColor` if `gradient.Empty()` else `dropColor.Lerp(fc, t)`; draw `'|'` (or `g` once `t > 0.8`) at `(g.X, y)` with `Style{FG: color}`.
+       - Else: draw final `g` at `(g.X, g.Y)` with `Style{FG: fc}`.
+     - Set `done = elapsed >= duration` and return `(true, done)`. `Reset()` resets `elapsed = 0`, `done = false` without reallocating.
 
 ## Acceptance tests
 ```go

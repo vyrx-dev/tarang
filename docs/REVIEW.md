@@ -12,7 +12,7 @@ Used by Gemini 4 Neon when evaluating a milestone review packet from DeepSeek V4
 
 ## Milestone Acceptance Criteria
 
-### M1: Tooling and Core Slice (`T00`–`T05`, `T05T`)
+### M1: Tooling and Core Slice (`T00`–`T05`, `T05T`, `T05P`)
 - CI workflow, `.golangci.yml` (v2), and `./scripts/gate.sh` operational.
 - `Color`, `Gradient`, `Style`, `Target` (`uniseg`), `Frame` (wide-cell + canonical SGR), `ease`, `Player`, `Sequence`/`Parallel`, `FromEnv`, and `effects.Typewriter` work end-to-end with golden tests and `0 allocs/op` verified.
 - Standalone runnable example (`examples/standalone/main.go`) compiles and runs cleanly.
@@ -26,7 +26,7 @@ Used by Gemini 4 Neon when evaluating a milestone review packet from DeepSeek V4
 - Remaining 6 effects (`Wipe`, `Slide`, `Decrypt`, `Rain`, `Waves`, `ColorShift`) implemented clean-room with deterministic golden fixtures and edge-case coverage.
 - `T10` (`PERF`) calibrates all `[placeholder]` rows in `docs/PERF-BUDGETS.md` with measured `benchstat` numbers and `pprof` audit showing `0 allocs/op` per effect.
 
-### M4: Hardening and v0.1 Release (`T11`–`T13`)
+### M4: Hardening and v0.1 Release (`T11`–`T12`)
 - Native fuzz targets (`FuzzParseTarget`, `FuzzRenderANSI`, `FuzzPlayerLifecycle`) pass fuzzing runs with zero panics or invariant violations.
 - Degraded modes (`NO_COLOR`, `REDUCED_MOTION`, `TERM=dumb`) verified end-to-end across core and Bubble Tea adapter.
 - `README.md`, `CHANGELOG.md`, and runnable `Example*` godoc tests pass `go test ./...` and read as concise, human-maintained documentation.

@@ -185,14 +185,15 @@ func (p *Player) View() string {
 	return p.cachedView
 }
 
-// AppendANSI appends the current view to dst and returns the result.
+// AppendANSI appends the current frame as ANSI text to dst without allocating
+// when dst has enough capacity.
 func (p *Player) AppendANSI(dst []byte) []byte {
-	return append(dst, p.View()...)
+	return p.frame.AppendANSI(dst, p.profile)
 }
 
-// WriteANSI writes the current view to w.
+// WriteANSI writes the current frame as ANSI text to w.
 func (p *Player) WriteANSI(w io.Writer) (int, error) {
-	return io.WriteString(w, p.View())
+	return p.frame.WriteANSI(w, p.profile)
 }
 
 // Frame returns the player's cell grid.

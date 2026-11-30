@@ -7,7 +7,7 @@ All notable changes to Tarang are documented here. The format follows [Keep a Ch
 ### Added
 
 - `effects.Names()` and `effects.ByName()` for discovering and constructing the built-in catalog at runtime.
-- 31 additional TTE-inspired effects: `Beams`, `BinaryPath`, `Blackhole`, `BouncyBalls`, `Bubbles`, `Burn`, `Crumble`, `ErrorCorrect`, `Expand`, `Fireworks`, `Highlight`, `LaserEtch`, `Matrix`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Print`, `RandomSequence`, `Rings`, `Scattered`, `Slice`, `Smoke`, `Spotlights`, `Spray`, `Swarm`, `Sweep`, `SynthGrid`, `Thunderstorm`, `Unstable`, and `VHSTape`, bringing the built-in catalog to 38 effects.
+- 31 additional effects: `Beams`, `BinaryPath`, `Blackhole`, `BouncyBalls`, `Bubbles`, `Burn`, `Crumble`, `ErrorCorrect`, `Expand`, `Fireworks`, `Highlight`, `LaserEtch`, `Matrix`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Print`, `RandomSequence`, `Rings`, `Scattered`, `Slice`, `Smoke`, `Spotlights`, `Spray`, `Swarm`, `Sweep`, `SynthGrid`, `Thunderstorm`, `Unstable`, and `VHSTape`, bringing the built-in catalog to 38 effects.
 - Cross-effect conformance matrix, zero-allocation checks, benchmarks, and degraded-mode tests now cover all 38 effects.
 - Interactive `showcase` and `splash` Bubble Tea examples, plus a multi-line standalone example with `-effect` and `-text` flags.
 

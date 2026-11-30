@@ -1,10 +1,10 @@
 # Tarang Progress
 
 ## Phase
-M1 implementation in progress: T00 tooling, T01 primitives, T02 target/frame, T03 effect combinators, and T04 Player/env are complete; Typewriter next.
+M1 implementation in progress: T00 tooling, T01 primitives, T02 target/frame, T03 effect combinators, T04 Player/env, and T05 Typewriter/standalone are complete; M1 tests and perf calibration next.
 
 ## Current Task
-Next up: `T05` (`docs/tasks/T05-typewriter-standalone.md`) — Typewriter effect and standalone example.
+Next up: `T05T` (`docs/tasks/T05T-m1-blackbox-tests.md`) and `T05P` (`docs/tasks/T05P-m1-perf.md`) — M1 black-box tests and perf calibration.
 
 ## Done
 - Research notes `docs/research/R01-landscape.md` through `R10-harness.md` and `docs/research/SUMMARY.md`.
@@ -18,9 +18,10 @@ Next up: `T05` (`docs/tasks/T05-typewriter-standalone.md`) — Typewriter effect
 - `T02` target/frame: `target.go` (`Glyph`, `Target`, `ParseTarget` via `rivo/uniseg v0.4.7`) and `frame.go` (`Cell`, `Frame`, wide-cell invariants, canonical SGR with palette-index dedup); `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, benchmarks 27.5/79.9/0.52 µs for 80x24 uniform, 80x24 gradient, and 200x60 gradient.
 - `T03` effect combinators: `effect.go` (`Effect`, nil-filtering `Sequence` and `Parallel`, reusable per-child scratch frames, wide-cell-safe compositing) and `effect_test.go` (acceptance, nil/empty/reset/wide-cell/transparency cases, zero-alloc checks); `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, benchmarks 88.8 ns/op `Sequence.Step` and 126.2 ns/op `Parallel.Step`.
 - `T04` player/env: `env.go` (`EnvOptions` for `NO_COLOR`, `REDUCED_MOTION`, `TERM=dumb`; `FromEnv`) and `player.go` (`Option`/`With*`, `New`, clamped `Advance`, dirty-flag `View` caching, `Resize`/`Reset`/`SetText`, static and reduced-motion drawing); `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, benchmarks 1.9 ns cached `View`, 2.5 ns idle `Advance`, and 28.7 µs dirty 80x24 `View`.
+- `T05` Typewriter/standalone: `effects/common.go` (`Direction`, `defaultGradient`, `dirNorm`, `finalColor`, `newRNG`), `effects/typewriter.go` (defaults 800ms/`▌`/cyan-pink gradient, clamped progress, cursor head, `Reset`), `effects/typewriter_test.go` (progression, golden ANSI, zero-alloc, defaults, edge cases), and `examples/standalone/main.go`; `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, `BenchmarkTypewriter80x24` at 33.0 µs/op.
 
 ## Next
-- `M1` (`T00` done → `T01` done → `T02` done → `T03` done → `T04` done → `T05` → `T05T` || `T05P`)
+- `M1` (`T00` done → `T01` done → `T02` done → `T03` done → `T04` done → `T05` done → `T05T` || `T05P`)
 - `M2` (`T06` → `T06T`)
 - `M3` (`T07` || `T08` || `T09` → `T09T` → `T10`)
 - `M4` (`T11` → `T12`)

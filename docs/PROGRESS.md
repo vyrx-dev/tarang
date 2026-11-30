@@ -1,10 +1,10 @@
 # Tarang Progress
 
 ## Phase
-Architecture & planning complete (`docs/architecture` branch, PR open). Ready for implementation (`T00`).
+M1 implementation in progress: repository tooling merged into the milestone branch, core packages next.
 
 ## Current Task
-Next up: `T00` (`docs/tasks/T00-tooling.md`) — Tooling, CI, linter config, and gate script.
+Next up: `T01` (`docs/tasks/T01-color-style-ease.md`) — Color, Style, and ease package.
 
 ## Done
 - Research notes `docs/research/R01-landscape.md` through `R10-harness.md` and `docs/research/SUMMARY.md`.
@@ -13,9 +13,10 @@ Next up: `T00` (`docs/tasks/T00-tooling.md`) — Tooling, CI, linter config, and
 - Implementer harness: `AGENTS.md`, `docs/STYLE.md`, `opencode.json`, `.opencode/agents/{tester,reviewer,perf}.md`, `.opencode/commands/task.md`, `docs/HANDOFF.md`, `docs/REVIEW.md`.
 - Executable task pack: `docs/tasks/INDEX.md` and 17 task specs (`T00`–`T12` across M1–M4).
 - Adversarial self-review completed and all contract, test-name, RNG-reset, value-receiver, and ADR findings fixed.
+- `T00` tooling: `.gitignore`, `.golangci.yml` (v2), executable `scripts/gate.sh`, cross-platform CI workflow, and `doc.go`; `golangci-lint config verify` and `./scripts/gate.sh` exit 0.
 
 ## Next
-- `M1` (`T00` → `T01` → `T02` → `T03` → `T04` → `T05` → `T05T` || `T05P`)
+- `M1` (`T00` done → `T01` → `T02` → `T03` → `T04` → `T05` → `T05T` || `T05P`)
 - `M2` (`T06` → `T06T`)
 - `M3` (`T07` || `T08` || `T09` → `T09T` → `T10`)
 - `M4` (`T11` → `T12`)

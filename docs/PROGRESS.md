@@ -1,10 +1,10 @@
 # Tarang Progress
 
 ## Phase
-M1 implementation in progress: T00 tooling, T01 primitives, and T02 target/frame are complete; effect combinators next.
+M1 implementation in progress: T00 tooling, T01 primitives, T02 target/frame, and T03 effect combinators are complete; Player next.
 
 ## Current Task
-Next up: `T03` (`docs/tasks/T03-effect-combinators.md`) — Effect interface, Sequence, and Parallel.
+Next up: `T04` (`docs/tasks/T04-player.md`) — Player lifecycle, view caching, and env options.
 
 ## Done
 - Research notes `docs/research/R01-landscape.md` through `R10-harness.md` and `docs/research/SUMMARY.md`.
@@ -16,9 +16,10 @@ Next up: `T03` (`docs/tasks/T03-effect-combinators.md`) — Effect interface, Se
 - `T00` tooling: `.gitignore`, `.golangci.yml` (v2), executable `scripts/gate.sh`, cross-platform CI workflow, and `doc.go`; `golangci-lint config verify` and `./scripts/gate.sh` exit 0.
 - `T01` primitives: `color.go` (`Color`, `RGB`, `Hex`, `MustHex`, `Lerp`, `ToANSI256`, `ToANSI16`, `ColorProfile`, `Gradient`), `style.go` (`Attr`, `Style`), and `ease/ease.go` (10 curves); `./scripts/gate.sh` passes with 0 lint issues, 0 allocs/op, and `go test . ./ease -race -count=1` green.
 - `T02` target/frame: `target.go` (`Glyph`, `Target`, `ParseTarget` via `rivo/uniseg v0.4.7`) and `frame.go` (`Cell`, `Frame`, wide-cell invariants, canonical SGR with palette-index dedup); `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, benchmarks 27.5/79.9/0.52 µs for 80x24 uniform, 80x24 gradient, and 200x60 gradient.
+- `T03` effect combinators: `effect.go` (`Effect`, nil-filtering `Sequence` and `Parallel`, reusable per-child scratch frames, wide-cell-safe compositing) and `effect_test.go` (acceptance, nil/empty/reset/wide-cell/transparency cases, zero-alloc checks); `./scripts/gate.sh` passes with 0 lint issues and 0 allocs/op, benchmarks 88.8 ns/op `Sequence.Step` and 126.2 ns/op `Parallel.Step`.
 
 ## Next
-- `M1` (`T00` done → `T01` done → `T02` done → `T03` → `T04` → `T05` → `T05T` || `T05P`)
+- `M1` (`T00` done → `T01` done → `T02` done → `T03` done → `T04` → `T05` → `T05T` || `T05P`)
 - `M2` (`T06` → `T06T`)
 - `M3` (`T07` || `T08` || `T09` → `T09T` → `T10`)
 - `M4` (`T11` → `T12`)

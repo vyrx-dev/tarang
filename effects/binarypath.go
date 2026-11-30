@@ -238,10 +238,3 @@ func (b *binaryPath) point(i int, g tarang.Glyph, t float64) (int, int) {
 	}
 	return lerpRound(b.elbowX[i], g.X, u), lerpRound(b.elbowY[i], g.Y, u)
 }
-
-func absInt(v int) int {
-	if v < 0 {
-		return -v
-	}
-	return v
-}

@@ -200,24 +200,6 @@ func (m *matrix) drawStream(dst *tarang.Frame, x int, progress float64, frame, h
 	}
 }
 
-// resizeFloats returns a float slice of length n, reusing s when it has enough
-// capacity.
-func resizeFloats(s []float64, n int) []float64 {
-	if cap(s) < n {
-		return make([]float64, n)
-	}
-	return s[:n]
-}
-
-// resizeInts returns an int slice of length n, reusing s when it has enough
-// capacity.
-func resizeInts(s []int, n int) []int {
-	if cap(s) < n {
-		return make([]int, n)
-	}
-	return s[:n]
-}
-
 // fadeColor scales c toward black by f, clamped to [0, 1].
 func fadeColor(c tarang.Color, f float64) tarang.Color {
 	if !c.Set {

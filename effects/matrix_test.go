@@ -18,7 +18,7 @@ var updateGolden = flag.Bool("update", false, "update golden files")
 const (
 	matrixText     = "amit"
 	matrixStep     = 100 * time.Millisecond
-	matrixMaxSteps = 60
+	matrixMaxSteps = 300
 )
 
 // effectCase pairs a human-readable name with a fresh effect constructor so
@@ -303,8 +303,8 @@ func TestEffectMatrix(t *testing.T) {
 }
 
 // buildMatrixGolden renders the shared t=0/500/1000/1500/2000ms timeline for
-// every effect. All finite effects finish at or before 2000ms; the longest
-// default duration is Blackhole's 1900ms.
+// every effect, plus a final t=done snapshot for effects whose authentic
+// default duration exceeds 2000ms.
 func buildMatrixGolden(t *testing.T) string {
 	t.Helper()
 	var b strings.Builder
@@ -320,7 +320,16 @@ func buildMatrixGolden(t *testing.T) string {
 			fmt.Fprintf(&b, "%s t=%s %q\n", tc.name, elapsed, p.View())
 		}
 		if !p.Done() {
-			t.Fatalf("%s: golden timeline ended before Done()", tc.name)
+			for range 60 {
+				if p.Done() {
+					break
+				}
+				p.Advance(500 * time.Millisecond)
+			}
+			if !p.Done() {
+				t.Fatalf("%s: golden timeline did not finish within 32s", tc.name)
+			}
+			fmt.Fprintf(&b, "%s t=done %q\n", tc.name, p.View())
 		}
 	}
 	return b.String()

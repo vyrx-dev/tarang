@@ -200,19 +200,3 @@ func resizeFloats(s []float64, n int) []float64 {
 	}
 	return s[:n]
 }
-
-// resizeInts returns s resized to n, reusing its backing array.
-func resizeInts(s []int, n int) []int {
-	if cap(s) < n {
-		return make([]int, n)
-	}
-	return s[:n]
-}
-
-// resizeColors returns s resized to n, reusing its backing array.
-func resizeColors(s []tarang.Color, n int) []tarang.Color {
-	if cap(s) < n {
-		return make([]tarang.Color, n)
-	}
-	return s[:n]
-}

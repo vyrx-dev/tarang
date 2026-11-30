@@ -1,4 +1,4 @@
-// Command basic animates a short banner inside a Bubble Tea v2 program.
+// Command basic animates a banner inside a Bubble Tea v2 program.
 package main
 
 import (
@@ -10,12 +10,15 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
+const banner = `T A R A N G
+text animation for Go TUIs`
+
 type app struct {
 	banner bttarang.Model
 }
 
 func newApp() app {
-	return app{banner: bttarang.New("amit", effects.Typewriter(), bttarang.WithAutoEnv())}
+	return app{banner: bttarang.New(banner, effects.Waves(), bttarang.WithAutoEnv())}
 }
 
 func (a app) Init() tea.Cmd {
@@ -26,19 +29,19 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	a.banner, cmd = a.banner.Update(msg)
 
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		if msg.String() == "q" || msg.String() == "ctrl+c" {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
+		switch key.String() {
+		case "q", "ctrl+c":
 			return a, tea.Quit
+		case "r":
+			return a, a.banner.Reset()
 		}
-	case bttarang.DoneMsg:
-		return a, tea.Quit
 	}
 	return a, cmd
 }
 
 func (a app) View() tea.View {
-	return tea.NewView(a.banner.View())
+	return tea.NewView(a.banner.View() + "\n\nr replay | q quit")
 }
 
 func main() {

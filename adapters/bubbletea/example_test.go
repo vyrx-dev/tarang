@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleNew() {
-	m := bubbletea.New("amit", effects.Typewriter(),
+	m := bubbletea.New("tarang", effects.Typewriter(),
 		bubbletea.WithPlayerOptions(
 			tarang.WithReducedMotion(true),
 			tarang.WithColorProfile(tarang.ProfileNone),
@@ -19,5 +19,5 @@ func ExampleNew() {
 	fmt.Println(m.View())
 	// Output:
 	// true
-	// amit
+	// tarang
 }

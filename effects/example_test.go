@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleTypewriter() {
-	p := tarang.New("amit", effects.Typewriter(),
+	p := tarang.New("tarang", effects.Typewriter(),
 		tarang.WithColorProfile(tarang.ProfileNone),
 		tarang.WithSeed(7),
 	)
@@ -18,7 +18,7 @@ func ExampleTypewriter() {
 	}
 	fmt.Println(p.View())
 	// Output:
-	// amit
+	// tarang
 }
 
 func ExampleWipe() {

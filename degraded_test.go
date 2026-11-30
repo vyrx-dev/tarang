@@ -1,6 +1,7 @@
 package tarang_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +9,36 @@ import (
 	"github.com/vyrx-dev/tarang"
 	"github.com/vyrx-dev/tarang/effects"
 )
+
+// hasColorEscape reports whether s contains an SGR sequence that sets or
+// resets a foreground or background color. ProfileNone preserves attributes
+// per no-color.org, so attribute-only SGR sequences are not color escapes.
+func hasColorEscape(s string) bool {
+	for i := 0; i < len(s); {
+		if s[i] != 0x1b || i+1 >= len(s) || s[i+1] != '[' {
+			i++
+			continue
+		}
+		end := strings.IndexByte(s[i+2:], 'm')
+		if end < 0 {
+			return true
+		}
+		end += i + 2
+		for field := range strings.SplitSeq(s[i+2:end], ";") {
+			n, err := strconv.Atoi(field)
+			if err != nil {
+				continue
+			}
+			if n == 38 || n == 48 || n == 39 || n == 49 ||
+				(n >= 30 && n <= 37) || (n >= 40 && n <= 47) ||
+				(n >= 90 && n <= 97) || (n >= 100 && n <= 107) {
+				return true
+			}
+		}
+		i = end + 1
+	}
+	return false
+}
 
 const degradedText = "amit"
 
@@ -27,6 +58,37 @@ func degradedEffects() []degradedEffect {
 		{"colorshift", func() tarang.Effect {
 			return effects.ColorShift(effects.WithColorShiftLoop(false))
 		}},
+		{"beams", func() tarang.Effect { return effects.Beams() }},
+		{"binarypath", func() tarang.Effect { return effects.BinaryPath() }},
+		{"blackhole", func() tarang.Effect { return effects.Blackhole() }},
+		{"bouncyballs", func() tarang.Effect { return effects.BouncyBalls() }},
+		{"bubbles", func() tarang.Effect { return effects.Bubbles() }},
+		{"burn", func() tarang.Effect { return effects.Burn() }},
+		{"crumble", func() tarang.Effect { return effects.Crumble() }},
+		{"errorcorrect", func() tarang.Effect { return effects.ErrorCorrect() }},
+		{"expand", func() tarang.Effect { return effects.Expand() }},
+		{"fireworks", func() tarang.Effect { return effects.Fireworks() }},
+		{"highlight", func() tarang.Effect { return effects.Highlight() }},
+		{"laseretch", func() tarang.Effect { return effects.LaserEtch() }},
+		{"matrix", func() tarang.Effect { return effects.Matrix() }},
+		{"middleout", func() tarang.Effect { return effects.MiddleOut() }},
+		{"orbitingvolley", func() tarang.Effect { return effects.OrbitingVolley() }},
+		{"overflow", func() tarang.Effect { return effects.Overflow() }},
+		{"pour", func() tarang.Effect { return effects.Pour() }},
+		{"print", func() tarang.Effect { return effects.Print() }},
+		{"randomsequence", func() tarang.Effect { return effects.RandomSequence() }},
+		{"rings", func() tarang.Effect { return effects.Rings() }},
+		{"scattered", func() tarang.Effect { return effects.Scattered() }},
+		{"slice", func() tarang.Effect { return effects.Slice() }},
+		{"smoke", func() tarang.Effect { return effects.Smoke() }},
+		{"spotlights", func() tarang.Effect { return effects.Spotlights() }},
+		{"spray", func() tarang.Effect { return effects.Spray() }},
+		{"swarm", func() tarang.Effect { return effects.Swarm() }},
+		{"sweep", func() tarang.Effect { return effects.Sweep() }},
+		{"synthgrid", func() tarang.Effect { return effects.SynthGrid() }},
+		{"thunderstorm", func() tarang.Effect { return effects.Thunderstorm() }},
+		{"unstable", func() tarang.Effect { return effects.Unstable() }},
+		{"vhstape", func() tarang.Effect { return effects.VHSTape() }},
 	}
 }
 
@@ -54,8 +116,8 @@ func TestDegradedNOColor(t *testing.T) {
 			if p.Done() {
 				t.Fatal("NO_COLOR must not stop the animation")
 			}
-			if view := p.View(); strings.Contains(view, "\x1b") {
-				t.Fatalf("NO_COLOR View() = %q, want no escape sequences", view)
+			if view := p.View(); hasColorEscape(view) {
+				t.Fatalf("NO_COLOR View() = %q, want no color escapes", view)
 			}
 			advanceDegraded(t, p)
 			if got := p.View(); got != degradedText {

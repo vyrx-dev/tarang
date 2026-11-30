@@ -4,3 +4,9 @@
 coverage.txt
 bench-*.txt
 .DS_Store
+
+# Generated website assets (rebuilt in CI / locally via scripts/gencasts)
+site/casts/
+site/content/
+site/banner.svg
+site/llms.txt

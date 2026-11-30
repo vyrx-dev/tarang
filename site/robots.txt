@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vyrx-dev.github.io/tarang/sitemap.xml

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tarang">
+  <defs>
+    <linearGradient id="sakura" gradientUnits="userSpaceOnUse" x1="10" y1="10" x2="54" y2="54">
+      <stop offset="0" stop-color="#f39cb9"/>
+      <stop offset="0.5" stop-color="#e5638f"/>
+      <stop offset="1" stop-color="#bf3564"/>
+    </linearGradient>
+    <g id="t">
+      <rect x="14" y="13" width="38" height="6.5" rx="1.8"/>
+      <rect x="29.5" y="22.5" width="9" height="6.5" rx="1.8"/>
+      <rect x="28.2" y="32" width="9" height="6.5" rx="1.8"/>
+      <rect x="27.2" y="41.5" width="9" height="6.5" rx="1.8"/>
+    </g>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0c0c0e"/>
+  <use href="#t" x="-5" y="0" fill="#f5afc6" opacity="0.24"/>
+  <use href="#t" x="-2.5" y="0" fill="#ef86a9" opacity="0.45"/>
+  <use href="#t" fill="url(#sakura)"/>
+</svg>

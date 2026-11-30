@@ -26,6 +26,8 @@ func (a app) Init() tea.Cmd {
 }
 
 func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// Forward every message: the model ignores anything it does not own and is
+	// cheap to update once done, so no filtering is needed here.
 	var cmd tea.Cmd
 	a.banner, cmd = a.banner.Update(msg)
 
@@ -34,6 +36,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "q", "ctrl+c":
 			return a, tea.Quit
 		case "r":
+			// Reset returns the next tick command, restarting the animation.
 			return a, a.banner.Reset()
 		}
 	}

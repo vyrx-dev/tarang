@@ -27,16 +27,21 @@ func main() {
 		os.Exit(1)
 	}
 
+	// FromEnv maps NO_COLOR, REDUCED_MOTION, and TERM=dumb to options so the
+	// example behaves correctly in CI logs, screen readers, and plain terminals.
 	p := tarang.New(*text, fx, tarang.FromEnv())
 	_, height := p.Size()
 	if height < 1 {
 		height = 1
 	}
 
+	// Hide the cursor while animating and restore it on exit, including panics.
 	fmt.Print("\x1b[?25l")
 	defer fmt.Print("\x1b[?25h")
 
 	for first := true; ; first = false {
+		// Rewind to the top of the previous frame; multi-line redraw needs the
+		// cursor to start where draw left it, not below the banner.
 		if !first {
 			fmt.Printf("\x1b[%dA", height)
 		}

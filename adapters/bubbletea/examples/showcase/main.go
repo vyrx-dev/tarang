@@ -66,6 +66,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m model) move(delta int) (tea.Model, tea.Cmd) {
 	m.cursor = (m.cursor + delta + len(m.names)) % len(m.names)
+	// A model is bound to one effect, so switching means building a fresh one.
+	// Init starts its tick loop; the old model stops once it stops being updated.
 	m.banner = newBanner(m.names[m.cursor])
 	return m, m.banner.Init()
 }

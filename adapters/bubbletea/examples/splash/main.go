@@ -44,9 +44,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case bttarang.DoneMsg:
+		// Check the ID in case the app embeds more than one animation; only the
+		// header that finished should flip this menu into idle.
 		if msg.ID == m.header.ID() {
 			m.idle = true
 		}
+		// Returning nil stops the header's tick loop: it schedules zero ticks
+		// from here, while the menu keeps handling keys normally.
 		return m, nil
 	case tea.KeyPressMsg:
 		switch msg.String() {

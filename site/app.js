@@ -77,6 +77,10 @@
   const docsContent = document.getElementById("docs-content");
   const docsEditLink = document.getElementById("docs-edit-link");
 
+  const themeToggle = document.getElementById("theme-toggle");
+  const metaThemeColor = document.getElementById("meta-theme-color");
+  const footerSponsorOpen = document.getElementById("footer-sponsor-open");
+
   const sponsorOpen = document.getElementById("sponsor-open");
   const docsSupportOpen = document.getElementById("docs-support-open");
   const showcaseSupport = document.getElementById("showcase-support");
@@ -117,6 +121,39 @@
     copyText(btn.getAttribute("data-copy"), btn);
   });
 
+  // ── Theme Toggle ───────────────────────────────────────────────────────
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute("content", theme === "light" ? "#fafafa" : "#0c0c0e");
+    }
+    if (themeToggle) {
+      themeToggle.setAttribute(
+        "aria-label",
+        theme === "light" ? "Switch to dark theme" : "Switch to light theme"
+      );
+    }
+    try {
+      localStorage.setItem("tarang-theme", theme);
+    } catch {
+      // ignore storage failures
+    }
+  }
+
+  function initTheme() {
+    if (!themeToggle) return;
+    const current = document.documentElement.dataset.theme || "dark";
+    themeToggle.setAttribute(
+      "aria-label",
+      current === "light" ? "Switch to dark theme" : "Switch to light theme"
+    );
+    themeToggle.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      applyTheme(next);
+    });
+  }
+
   // ── Funding / Sponsorship UI ───────────────────────────────────────────
 
   function initFunding() {
@@ -128,6 +165,7 @@
     sponsorOpen.hidden = false;
     docsSupportOpen.hidden = false;
     showcaseSupport.hidden = false;
+    if (footerSponsorOpen) footerSponsorOpen.hidden = false;
 
     const openDialog = () => {
       if (typeof sponsorDialog.showModal === "function") {
@@ -139,6 +177,7 @@
 
     sponsorOpen.addEventListener("click", openDialog);
     docsSupportOpen.addEventListener("click", openDialog);
+    if (footerSponsorOpen) footerSponsorOpen.addEventListener("click", openDialog);
     sponsorClose.addEventListener("click", () => sponsorDialog.close());
     sponsorDialog.addEventListener("click", (e) => {
       if (e.target === sponsorDialog) sponsorDialog.close();
@@ -393,7 +432,11 @@
       btn.role = "tab";
       btn.className = "filter-chip" + (state.category === cat ? " is-active" : "");
       btn.setAttribute("aria-selected", String(state.category === cat));
-      btn.textContent = cat === "All" ? `All (${state.effects.length})` : `${cat} (${counts.get(cat)})`;
+      btn.textContent = cat;
+      const countSpan = document.createElement("span");
+      countSpan.className = "filter-count";
+      countSpan.textContent = String(cat === "All" ? state.effects.length : counts.get(cat));
+      btn.append(countSpan);
       btn.addEventListener("click", () => {
         state.category = cat;
         renderFilterBar();
@@ -434,22 +477,6 @@
       const card = document.createElement("article");
       card.className = "effect-card";
 
-      const head = document.createElement("div");
-      head.className = "card-head";
-
-      const meta = document.createElement("div");
-      meta.className = "card-meta";
-      const title = document.createElement("span");
-      title.className = "card-title";
-      title.textContent = fx.title;
-      const cat = document.createElement("span");
-      cat.className = "card-cat";
-      cat.textContent = fx.category;
-      meta.append(title, cat);
-
-      const actions = document.createElement("div");
-      actions.className = "card-actions";
-
       const playerWrap = document.createElement("div");
       playerWrap.className = "card-player-wrap";
       playerWrap.innerHTML = '<div class="terminal-skeleton">Waiting…</div>';
@@ -457,9 +484,29 @@
       const entry = { effect: fx, player: null, visible: false };
       state.cardPlayers.set(playerWrap, entry);
 
+      const foot = document.createElement("div");
+      foot.className = "card-foot";
+
+      const row = document.createElement("div");
+      row.className = "card-row";
+
+      const title = document.createElement("span");
+      title.className = "card-title";
+      title.textContent = fx.title;
+
+      const actions = document.createElement("div");
+      actions.className = "card-actions";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "ghost-btn";
+      copyBtn.setAttribute("data-copy", fx.snippet);
+      copyBtn.title = "Copy Go snippet";
+      copyBtn.textContent = "Copy";
+
       const replayBtn = document.createElement("button");
       replayBtn.type = "button";
-      replayBtn.className = "icon-btn";
+      replayBtn.className = "ghost-btn";
       replayBtn.textContent = "Replay";
       replayBtn.addEventListener("click", () => {
         if (!entry.player) {
@@ -472,36 +519,22 @@
 
       const stageBtn = document.createElement("button");
       stageBtn.type = "button";
-      stageBtn.className = "icon-btn";
+      stageBtn.className = "ghost-btn";
       stageBtn.textContent = "Stage";
       stageBtn.addEventListener("click", () => {
         selectStage(indexByName.get(fx.name) || 0);
         window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
       });
 
-      actions.append(replayBtn, stageBtn);
-      head.append(meta, actions);
-
-      const foot = document.createElement("div");
-      foot.className = "card-foot";
+      actions.append(copyBtn, replayBtn, stageBtn);
+      row.append(title, actions);
 
       const summary = document.createElement("p");
       summary.className = "card-summary";
       summary.textContent = fx.summary;
 
-      const snipRow = document.createElement("div");
-      snipRow.className = "card-snippet";
-      const code = document.createElement("code");
-      code.textContent = fx.snippet;
-      const copyBtn = document.createElement("button");
-      copyBtn.type = "button";
-      copyBtn.className = "copy-btn";
-      copyBtn.setAttribute("data-copy", fx.snippet);
-      copyBtn.textContent = "Copy";
-      snipRow.append(code, copyBtn);
-
-      foot.append(summary, snipRow);
-      card.append(head, playerWrap, foot);
+      foot.append(row, summary);
+      card.append(playerWrap, foot);
       frag.append(card);
 
       state.observer.observe(playerWrap);
@@ -593,7 +626,7 @@
 
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "copy-btn code-copy";
+      btn.className = "ghost-btn code-copy";
       btn.textContent = "Copy";
       btn.addEventListener("click", () => copyText(code.textContent || "", btn));
       wrap.append(btn);
@@ -701,6 +734,7 @@
   // ── Boot ───────────────────────────────────────────────────────────────
 
   async function boot() {
+    initTheme();
     initFunding();
     renderDocsNav();
     applyRoute();

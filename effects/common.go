@@ -33,8 +33,6 @@ func defaultGradient() tarang.Gradient {
 }
 
 // dirNorm maps a cell position to a normalized sweep coordinate in [0, 1].
-//
-//nolint:unused // shared by the effects added in T07-T09.
 func dirNorm(x, y, w, h int, dir Direction) float64 {
 	switch dir {
 	case RightToLeft:
@@ -50,12 +48,10 @@ func dirNorm(x, y, w, h int, dir Direction) float64 {
 	}
 }
 
-//nolint:unused // shared by the effects added in T07-T09.
 func leftToRight(x, w int) float64 {
 	return clamp01(float64(x) / float64(max(1, w-1)))
 }
 
-//nolint:unused // shared by the effects added in T07-T09.
 func clamp01(t float64) float64 {
 	if t < 0 {
 		return 0
@@ -69,8 +65,6 @@ func clamp01(t float64) float64 {
 // finalColor returns the gradient color at a cell's sweep position.
 //
 // A gradient with no stops yields the zero Color so glyphs render unstyled.
-//
-//nolint:unused // shared by the effects added in T07-T09.
 func finalColor(g tarang.Gradient, x, y, w, h int, dir Direction) tarang.Color {
 	if len(g.Stops) == 0 {
 		return tarang.Color{}
@@ -79,8 +73,6 @@ func finalColor(g tarang.Gradient, x, y, w, h int, dir Direction) tarang.Color {
 }
 
 // newRNG returns a deterministic PCG source for an effect seed.
-//
-//nolint:unused // shared by the effects added in T07-T09.
 func newRNG(seed uint64) *rand.Rand {
 	return rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 }

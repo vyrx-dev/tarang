@@ -1,0 +1,6 @@
+*.out
+*.prof
+*.test
+coverage.txt
+bench-*.txt
+.DS_Store

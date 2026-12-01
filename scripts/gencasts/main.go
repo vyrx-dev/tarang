@@ -306,7 +306,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands a smoke front from a seeded origin, revealing glyphs",
 		Snippet:  "tarang.New(text, effects.Smoke())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#7a7a7a", "#242424", "#ffffff", "#8a008a"},
 	},
 	"spotlights": {
@@ -351,7 +351,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands a synthwave wireframe grid that dissolves into text",
 		Snippet:  "tarang.New(text, effects.SynthGrid())",
 		Duration: 1700 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#cc00cc", "#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"thunderstorm": {
@@ -360,7 +360,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Dims text under rain, then strikes it with lightning",
 		Snippet:  "tarang.New(text, effects.Thunderstorm())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#68a3e8", "#ef5411", "#8a008a", "#00d1ff"},
 	},
 	"typewriter": {

@@ -176,7 +176,6 @@
   const docsNav = document.getElementById("docs-nav");
   const docsContent = document.getElementById("docs-content");
   const docsPager = document.getElementById("docs-pager");
-  const docsEditLink = document.getElementById("docs-edit-link");
   const docsToc = document.getElementById("docs-toc");
   const docsTocList = document.getElementById("docs-toc-list");
 
@@ -1044,13 +1043,6 @@
   }
 
   function enhanceDocDOM(root, page) {
-    root.querySelectorAll("img").forEach((img) => {
-      const src = img.getAttribute("src") || "";
-      if (src.endsWith("banner.svg")) {
-        img.setAttribute("src", "banner.svg");
-      }
-    });
-
     root.querySelectorAll("a[href]").forEach((a) => {
       const href = a.getAttribute("href") || "";
       if (!href || href.startsWith("#docs/")) return;
@@ -1116,7 +1108,6 @@
     document.title = `${page.title} | Tarang`;
     renderDocsNav();
     renderDocsPager(page.slug);
-    docsEditLink.href = `${REPO_URL}/blob/main/${page.repoPath}`;
 
     const route = window.location.hash;
     let markdown = state.docCache.get(page.slug);

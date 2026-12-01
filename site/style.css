@@ -1268,11 +1268,11 @@ kbd {
 }
 
 .docs-pager {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  margin-top: 56px;
-  padding-top: 24px;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 44px;
+  padding-top: 20px;
   border-top: 1px solid var(--border);
 }
 
@@ -1283,53 +1283,35 @@ kbd {
 .pager-link {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  transition: border-color 150ms ease, background 150ms ease;
-}
-
-.pager-link:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-hover);
+  gap: 2px;
+  max-width: 46%;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
 }
 
 .pager-link.is-next {
+  margin-left: auto;
   text-align: right;
-  grid-column: 2;
 }
 
 .pager-label {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   color: var(--fg-3);
 }
 
 .pager-title {
-  font-size: 14.5px;
-  font-weight: 500;
-  color: var(--fg-1);
-}
-
-.docs-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 32px;
-  padding-top: 20px;
-  border-top: 1px solid var(--border);
-  font-size: 13px;
-}
-
-.docs-footer a {
-  color: var(--fg-3);
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--fg-2);
   transition: color 150ms ease;
 }
 
-.docs-footer a:hover {
+.pager-link:hover .pager-title {
   color: var(--fg-1);
 }
 
@@ -1744,11 +1726,16 @@ kbd {
   }
 
   .docs-pager {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .pager-link {
+    max-width: 100%;
   }
 
   .pager-link.is-next {
-    grid-column: 1;
+    margin-left: 0;
     text-align: left;
   }
 

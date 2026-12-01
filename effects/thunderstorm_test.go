@@ -11,7 +11,7 @@ import (
 
 func TestThunderstormCompletionAndZeroAlloc(t *testing.T) {
 	p := tarang.New("amit",
-		effects.Thunderstorm(effects.WithThunderstormDuration(400*time.Millisecond)),
+		effects.Thunderstorm(),
 		tarang.WithColorProfile(tarang.ProfileNone),
 		tarang.WithMaxStep(100*time.Millisecond),
 	)
@@ -22,7 +22,7 @@ func TestThunderstormCompletionAndZeroAlloc(t *testing.T) {
 		for y := range p.Frame().Height() {
 			for x := range p.Frame().Width() {
 				switch p.Frame().At(x, y).Rune {
-				case '/', '│', '╲', '╱':
+				case '\\', '.', ',', '/', '|', '*', '\'':
 					sawStorm = true
 				}
 			}
@@ -46,76 +46,50 @@ func TestThunderstormCompletionAndZeroAlloc(t *testing.T) {
 	}
 }
 
-func TestThunderstormColors(t *testing.T) {
-	const text = "abcdefghijklmnopqrst"
-
-	t.Run("rain color", func(t *testing.T) {
-		rain := tarang.RGB(1, 2, 3)
-		p := tarang.New(text,
-			effects.Thunderstorm(
-				effects.WithThunderstormDuration(time.Second),
-				effects.WithThunderstormRainColor(rain),
-			),
-			tarang.WithSize(20, 5),
-			tarang.WithMaxStep(200*time.Millisecond),
-		)
-		p.Advance(200 * time.Millisecond)
-
-		found := false
-		for y := range p.Frame().Height() {
-			for x := range p.Frame().Width() {
-				c := p.Frame().At(x, y)
-				if (c.Rune == '/' || c.Rune == '│') && c.Style.FG == rain {
-					found = true
-				}
-			}
+func TestThunderstormNativeTimingMatchesDefault(t *testing.T) {
+	def := driveFrames(t, effects.Thunderstorm(), 4, 1)
+	zero := driveFrames(t, effects.Thunderstorm(effects.WithThunderstormDuration(0)), 4, 1)
+	if len(def) != len(zero) {
+		t.Fatalf("default frames = %d, WithThunderstormDuration(0) frames = %d; want equal", len(def), len(zero))
+	}
+	for i := range def {
+		if def[i] != zero[i] {
+			t.Fatalf("frame %d differs between default and zero duration", i)
 		}
-		if !found {
-			t.Fatal("expected rain streaks in the custom rain color")
-		}
-	})
+	}
+	if len(def) < 500 {
+		t.Fatalf("native Thunderstorm finished in %d frames, expected the 12s storm", len(def))
+	}
+}
 
-	t.Run("bolt color", func(t *testing.T) {
-		bolt := tarang.RGB(9, 8, 7)
-		p := tarang.New(text,
-			effects.Thunderstorm(
-				effects.WithThunderstormDuration(time.Second),
-				effects.WithThunderstormBoltColor(bolt),
-			),
-			tarang.WithSize(20, 5),
-			tarang.WithMaxStep(200*time.Millisecond),
-		)
-		// The first bolt strikes at 10% of the duration.
-		p.Advance(100 * time.Millisecond)
-
-		found := false
-		for y := range p.Frame().Height() {
-			for x := range p.Frame().Width() {
-				c := p.Frame().At(x, y)
-				switch c.Rune {
-				case '╲', '╱', '│':
-					if c.Style.FG == bolt {
-						found = true
-					}
-				}
-			}
-		}
-		if !found {
-			t.Fatal("expected a lightning bolt in the custom bolt color")
-		}
-	})
+func TestThunderstormDurationScaling(t *testing.T) {
+	fx := effects.Thunderstorm(effects.WithThunderstormDuration(600 * time.Millisecond))
+	f := tarang.NewFrame(8, 1)
+	fx.Init(tarang.ParseTarget("abcdefgh", 8, 1), 1)
+	if ch, dn := fx.Step(0, f); !ch || dn {
+		t.Fatalf("first step = (%v,%v), want (true,false)", ch, dn)
+	}
+	if _, dn := fx.Step(599*time.Millisecond, f); dn {
+		t.Fatal("finished before the configured duration")
+	}
+	if _, dn := fx.Step(time.Millisecond, f); !dn {
+		t.Fatal("did not finish at the configured duration")
+	}
+	if got := f.PlainString(); got != "abcdefgh" {
+		t.Fatalf("final frame = %q, want %q", got, "abcdefgh")
+	}
 }
 
 func TestThunderstormDeterminismAndReset(t *testing.T) {
 	newPlayer := func() *tarang.Player {
 		return tarang.New("amit",
-			effects.Thunderstorm(effects.WithThunderstormDuration(400*time.Millisecond)),
+			effects.Thunderstorm(effects.WithThunderstormDuration(2*time.Second)),
 			tarang.WithSeed(29),
 			tarang.WithMaxStep(50*time.Millisecond),
 		)
 	}
 	mid := func(p *tarang.Player) string {
-		for range 4 {
+		for range 6 {
 			p.Advance(50 * time.Millisecond)
 		}
 		return p.View()
@@ -165,63 +139,45 @@ func TestThunderstormEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single glyph", func(t *testing.T) {
-		p := tarang.New("x",
-			effects.Thunderstorm(effects.WithThunderstormDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "x" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "x")
+		fx := effects.Thunderstorm(effects.WithThunderstormDuration(100 * time.Millisecond))
+		f := tarang.NewFrame(1, 1)
+		fx.Init(tarang.ParseTarget("x", 1, 1), 1)
+		if _, dn := fx.Step(0, f); dn {
+			t.Fatal("finished on the first frame")
+		}
+		if _, dn := fx.Step(100*time.Millisecond, f); !dn {
+			t.Fatal("did not finish at the configured duration")
+		}
+		if got := f.PlainString(); got != "x" {
+			t.Fatalf("final frame = %q, want %q", got, "x")
 		}
 	})
 
-	t.Run("wide glyph", func(t *testing.T) {
-		p := tarang.New("中",
-			effects.Thunderstorm(effects.WithThunderstormDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "中" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
-		}
-		checkWideCellInvariant(t, p.Frame())
-	})
-
-	t.Run("emoji cluster", func(t *testing.T) {
-		const text = "a👨‍👩‍👧‍👦b"
-		p := tarang.New(text,
-			effects.Thunderstorm(effects.WithThunderstormDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != text {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), text)
-		}
-		checkWideCellInvariant(t, p.Frame())
+	t.Run("wide cjk emoji", func(t *testing.T) {
+		batchFCheckWide(t, effects.Thunderstorm())
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
 		p := tarang.New("amit",
-			effects.Thunderstorm(effects.WithThunderstormDuration(100*time.Millisecond)),
+			effects.Thunderstorm(effects.WithThunderstormDuration(300*time.Millisecond)),
 			tarang.WithSize(1, 1),
 			tarang.WithColorProfile(tarang.ProfileNone),
 			tarang.WithMaxStep(100*time.Millisecond),
 		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "a" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "a")
+		for !p.Done() {
+			p.Advance(100 * time.Millisecond)
+		}
+		if got := p.View(); got != "a" {
+			t.Fatalf("final view = %q, want %q", got, "a")
 		}
 	})
 
 	t.Run("post-done steps keep the final frame", func(t *testing.T) {
-		fx := effects.Thunderstorm(effects.WithThunderstormDuration(100 * time.Millisecond))
+		fx := effects.Thunderstorm(effects.WithThunderstormDuration(200 * time.Millisecond))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
 		fx.Step(0, f)
-		fx.Step(100*time.Millisecond, f)
+		fx.Step(200*time.Millisecond, f)
 		if _, dn := fx.Step(time.Second, f); !dn {
 			t.Fatal("post-done step must stay done")
 		}
@@ -229,30 +185,93 @@ func TestThunderstormEdgeCases(t *testing.T) {
 			t.Fatalf("post-done frame = %q, want %q", got, "ab")
 		}
 	})
+}
 
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Thunderstorm(effects.WithThunderstormDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1799*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1800ms default duration")
+func TestThunderstormOptions(t *testing.T) {
+	t.Run("rain color", func(t *testing.T) {
+		rain := tarang.RGB(1, 2, 3)
+		p := tarang.New("abcdefghijklmnopqrst",
+			effects.Thunderstorm(effects.WithThunderstormRainColor(rain)),
+			tarang.WithSize(20, 5),
+			tarang.WithMaxStep(200*time.Millisecond),
+		)
+		found := false
+		for !p.Done() && !found {
+			p.Advance(200 * time.Millisecond)
+			for y := range p.Frame().Height() {
+				for x := range p.Frame().Width() {
+					c := p.Frame().At(x, y)
+					if (c.Rune == '\\' || c.Rune == '.' || c.Rune == ',') && c.Style.FG == rain {
+						found = true
+					}
+				}
+			}
 		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1800ms default duration")
+		if !found {
+			t.Fatal("expected raindrops in the custom rain color")
+		}
+	})
+
+	t.Run("bolt color", func(t *testing.T) {
+		bolt := tarang.RGB(9, 8, 7)
+		p := tarang.New("abcdefghijklmnopqrst",
+			effects.Thunderstorm(effects.WithThunderstormBoltColor(bolt)),
+			tarang.WithSize(20, 5),
+			tarang.WithMaxStep(200*time.Millisecond),
+		)
+		found := false
+		for !p.Done() && !found {
+			p.Advance(200 * time.Millisecond)
+			for y := range p.Frame().Height() {
+				for x := range p.Frame().Width() {
+					c := p.Frame().At(x, y)
+					switch c.Rune {
+					case '/', '\\', '|':
+						if c.Style.FG == bolt {
+							found = true
+						}
+					}
+				}
+			}
+		}
+		if !found {
+			t.Fatal("expected a lightning bolt in the custom bolt color")
+		}
+	})
+
+	t.Run("custom gradient settles", func(t *testing.T) {
+		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
+		p := tarang.New("ab",
+			effects.Thunderstorm(
+				effects.WithThunderstormDuration(500*time.Millisecond),
+				effects.WithThunderstormGradient(g),
+			),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(3*time.Second),
+		)
+		p.Advance(500 * time.Millisecond)
+		if !p.Done() {
+			t.Fatal("effect did not finish at the configured duration")
+		}
+		if !strings.Contains(p.View(), "38;2;9;8;7") {
+			t.Fatalf("final view missing custom gradient: %q", p.View())
 		}
 	})
 
 	t.Run("empty gradient settles unstyled", func(t *testing.T) {
 		p := tarang.New("ab",
 			effects.Thunderstorm(
-				effects.WithThunderstormDuration(100*time.Millisecond),
+				effects.WithThunderstormDuration(500*time.Millisecond),
 				effects.WithThunderstormGradient(tarang.Gradient{}),
 			),
-			tarang.WithMaxStep(100*time.Millisecond),
+			tarang.WithMaxStep(3*time.Second),
 		)
-		p.Advance(100 * time.Millisecond)
-		if strings.Contains(p.View(), "\x1b") {
-			t.Fatalf("settled view contains ANSI: %q", p.View())
+		p.Advance(500 * time.Millisecond)
+		if !p.Done() {
+			t.Fatal("effect did not finish at the configured duration")
+		}
+		if got := p.View(); got != "ab" {
+			t.Fatalf("empty gradient final view = %q, want %q", got, "ab")
 		}
 	})
 }

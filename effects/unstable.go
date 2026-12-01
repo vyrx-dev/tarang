@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/vyrx-dev/tarang"
-	"github.com/vyrx-dev/tarang/ease"
 )
 
 // UnstableOption configures an [Unstable] effect.
@@ -15,11 +14,13 @@ type unstableConfig struct {
 	duration time.Duration
 	gradient tarang.Gradient
 	color    tarang.Color
+	custom   bool
 }
 
-// WithUnstableDuration sets how long the three phases take.
+// WithUnstableDuration scales the three phases to finish in d.
 //
-// Non-positive durations are ignored, keeping the 1700ms default.
+// Non-positive durations are ignored, keeping terminaltexteffects' native
+// 60 FPS timing.
 func WithUnstableDuration(d time.Duration) UnstableOption {
 	return func(c *unstableConfig) {
 		if d > 0 {
@@ -30,220 +31,458 @@ func WithUnstableDuration(d time.Duration) UnstableOption {
 
 // WithUnstableGradient sets the color ramp the glyphs cool into.
 //
-// An empty gradient renders the final text unstyled.
+// An empty gradient renders the glyphs unstyled.
 func WithUnstableGradient(g tarang.Gradient) UnstableOption {
 	return func(c *unstableConfig) {
 		c.gradient = g
+		c.custom = true
 	}
 }
 
 // WithUnstableColor sets the hot color glyphs heat toward before exploding.
+//
+// An unset color keeps every phase on the final gradient.
 func WithUnstableColor(c tarang.Color) UnstableOption {
 	return func(cfg *unstableConfig) {
 		cfg.color = c
 	}
 }
 
-// Unstable jitters glyphs around the center, explodes them toward the canvas
-// edges, then pulls them back into their target cells.
+// TTE UnstableConfig defaults.
+const (
+	unstableGradientSteps = 12
+	unstableRumbleFrames  = 150
+	unstableRumbleJitter  = 30
+	unstableRumbleDelay   = 18
+	unstableHoldFrames    = 30
+	unstableSceneFrames   = unstableGradientSteps + 1
+	unstableRumbleTicks   = 10
+	unstableFinalTicks    = 3
+	unstableSceneTicks    = unstableSceneFrames * unstableFinalTicks
+)
+
+var unstableDefaultStops = [3]tarang.Color{
+	tarang.MustHex("#8A008A"),
+	tarang.MustHex("#00D1FF"),
+	tarang.MustHex("#FFFFFF"),
+}
+
+// Unstable jitters glyphs around a shuffled copy of their own cells, explodes
+// them to the canvas edge, then pulls them back into their target cells.
+//
+// The starting permutation, edge targets, and rumble offsets replay
+// terminaltexteffects' seeded Mersenne Twister stream, so a seeded Tarang run
+// matches TTE tick for tick.
 func Unstable(opts ...UnstableOption) tarang.Effect {
 	cfg := unstableConfig{
-		duration: 1700 * time.Millisecond,
-		gradient: defaultGradient(),
-		color:    tarang.MustHex("#ff6b35"),
+		gradient: tarang.NewGradient(unstableDefaultStops[0], unstableDefaultStops[1], unstableDefaultStops[2]),
+		color:    tarang.MustHex("#ff9200"),
 	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)
 		}
 	}
+	unstyled := cfg.custom && len(cfg.gradient.Stops) == 0
 	return &unstable{
 		duration: cfg.duration,
 		gradient: cfg.gradient,
 		color:    cfg.color,
+		unstyled: unstyled,
 	}
 }
-
-const (
-	unstableHeat     = 0.30
-	unstableBurst    = 0.60
-	unstableWaveSize = 128
-)
 
 type unstable struct {
 	duration time.Duration
 	gradient tarang.Gradient
 	color    tarang.Color
+	unstyled bool
 	target   tarang.Target
 
-	spawnX   []float64
-	spawnY   []float64
-	explodeX []float64
-	explodeY []float64
-	phaseX   []float64
-	phaseY   []float64
-	freqX    []float64
-	freqY    []float64
-	colors   []tarang.Color
-	wave     []float64
+	width, height int
 
-	elapsed time.Duration
-	done    bool
+	targetCol   []int32
+	targetRow   []int32
+	jumbleCol   []int32
+	jumbleRow   []int32
+	blastCol    []int32
+	blastRow    []int32
+	blastStep   []int32
+	homeStep    []int32
+	blastArrive []int32
+	homeArrive  []int32
+	blastPosX   []float64
+	blastPosY   []float64
+	final       []tarang.Color
+	blastTint   []tarang.Color
+
+	jitterX []int8
+	jitterY []int8
+
+	spectrum  []tarang.Color
+	remaining []int
+
+	rumbleEnd int
+	blastEnd  int
+	holdEnd   int
+
+	totalTick    int
+	tick         int
+	elapsed      time.Duration
+	drawnInitial bool
+	done         bool
 }
 
-// Init precomputes each glyph's jitter phase, spawn point, and blast target.
+// Init replays terminaltexteffects' jumbled spawn, edge assignments, and rumble
+// offsets, then dry-runs the timeline so an explicit duration maps its last
+// frame.
 func (u *unstable) Init(target tarang.Target, seed uint64) {
 	u.target = target
+	u.width, u.height = target.Width, target.Height
+	u.totalTick = 0
 
 	n := len(target.Glyphs)
-	if cap(u.spawnX) < n {
-		u.spawnX = make([]float64, n)
-		u.spawnY = make([]float64, n)
-		u.explodeX = make([]float64, n)
-		u.explodeY = make([]float64, n)
-		u.phaseX = make([]float64, n)
-		u.phaseY = make([]float64, n)
-		u.freqX = make([]float64, n)
-		u.freqY = make([]float64, n)
-		u.colors = make([]tarang.Color, n)
-	} else {
-		u.spawnX = u.spawnX[:n]
-		u.spawnY = u.spawnY[:n]
-		u.explodeX = u.explodeX[:n]
-		u.explodeY = u.explodeY[:n]
-		u.phaseX = u.phaseX[:n]
-		u.phaseY = u.phaseY[:n]
-		u.freqX = u.freqX[:n]
-		u.freqY = u.freqY[:n]
-		u.colors = u.colors[:n]
-	}
-	if cap(u.wave) < unstableWaveSize {
-		u.wave = make([]float64, unstableWaveSize)
-	} else {
-		u.wave = u.wave[:unstableWaveSize]
-	}
-	for k := range u.wave {
-		u.wave[k] = math.Sin(2 * math.Pi * float64(k) / float64(unstableWaveSize))
+	if n == 0 || u.width <= 0 || u.height <= 0 {
+		u.Reset()
+		return
 	}
 
-	rng := newRNG(seed)
-	centerX := float64(max(0, target.Width-1)) / 2
-	centerY := float64(max(0, target.Height-1)) / 2
-	halfW := math.Max(1, float64(max(0, target.Width-1))/2)
-	halfH := math.Max(1, float64(max(0, target.Height-1))/2)
-	spreadX := float64(target.Width) / 3
-	spreadY := float64(target.Height) / 3
+	u.targetCol = resizeInt32s(u.targetCol, n)
+	u.targetRow = resizeInt32s(u.targetRow, n)
+	u.jumbleCol = resizeInt32s(u.jumbleCol, n)
+	u.jumbleRow = resizeInt32s(u.jumbleRow, n)
+	u.blastCol = resizeInt32s(u.blastCol, n)
+	u.blastRow = resizeInt32s(u.blastRow, n)
+	u.blastStep = resizeInt32s(u.blastStep, n)
+	u.homeStep = resizeInt32s(u.homeStep, n)
+	u.blastArrive = resizeInt32s(u.blastArrive, n)
+	u.homeArrive = resizeInt32s(u.homeArrive, n)
+	u.blastPosX = resizeFloats(u.blastPosX, n)
+	u.blastPosY = resizeFloats(u.blastPosY, n)
+	u.final = resizeColors(u.final, n)
+	u.blastTint = resizeColors(u.blastTint, n)
 
+	u.buildColors()
+
+	rng := newTTEPythonRand(seed)
+	if cap(u.remaining) < n {
+		u.remaining = make([]int, 0, n)
+	}
+	remaining := u.remaining[:0]
 	for i, g := range target.Glyphs {
-		u.colors[i] = finalColor(u.gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)
-		u.spawnX[i] = centerX + (rng.Float64()*2-1)*spreadX
-		u.spawnY[i] = centerY + (rng.Float64()*2-1)*spreadY
-		u.phaseX[i] = rng.Float64() * 2 * math.Pi
-		u.phaseY[i] = rng.Float64() * 2 * math.Pi
-		u.freqX[i] = 15 + rng.Float64()*15
-		u.freqY[i] = 15 + rng.Float64()*15
-
-		dx := float64(g.X) - centerX
-		dy := float64(g.Y) - centerY
-		if math.Abs(dx) < 1e-9 && math.Abs(dy) < 1e-9 {
-			angle := rng.Float64() * 2 * math.Pi
-			dx = math.Cos(angle)
-			dy = math.Sin(angle)
-		}
-		scaleX := math.Inf(1)
-		if math.Abs(dx) > 1e-9 {
-			scaleX = halfW / math.Abs(dx)
-		}
-		scaleY := math.Inf(1)
-		if math.Abs(dy) > 1e-9 {
-			scaleY = halfH / math.Abs(dy)
-		}
-		scale := math.Min(scaleX, scaleY)
-		if math.IsInf(scale, 1) {
-			scale = 1
-		}
-		u.explodeX[i] = centerX + dx*scale
-		u.explodeY[i] = centerY + dy*scale
+		u.targetCol[i] = int32(g.X + 1)
+		u.targetRow[i] = int32(u.height - g.Y)
+		remaining = append(remaining, i)
 	}
+
+	blastFrames := 1
+	homeFrames := unstableSceneTicks
+	w, h := u.width, u.height
+	for i := range target.Glyphs {
+		pos := rng.below(4)
+		var col, row int
+		switch pos {
+		case 0:
+			col, row = 1, 1+rng.below(h)
+		case 1:
+			col, row = w, 1+rng.below(h)
+		case 2:
+			col, row = 1+rng.below(w), 1
+		default:
+			col, row = 1+rng.below(w), h
+		}
+		j := rng.below(len(remaining))
+		source := remaining[j]
+		remaining = append(remaining[:j], remaining[j+1:]...)
+
+		u.jumbleCol[i] = u.targetCol[source]
+		u.jumbleRow[i] = u.targetRow[source]
+		u.blastCol[i] = int32(col)
+		u.blastRow[i] = int32(row)
+
+		jumbleX := float64(u.jumbleCol[i])
+		jumbleY := float64(u.jumbleRow[i])
+		blastX, blastY := float64(col), float64(row)
+		blast := int(math.RoundToEven(tteHypot(blastX-jumbleX, (blastY-jumbleY)*2)))
+		blastArrive := unstableArrival(jumbleX, jumbleY, blastX, blastY, blast)
+		originX, originY := unstableStepPoint(jumbleX, jumbleY, blastX, blastY, blastArrive, blast)
+
+		homeX, homeY := float64(u.targetCol[i]), float64(u.targetRow[i])
+		home := int(math.RoundToEven(tteHypot(homeX-originX, (homeY-originY)*2)))
+		homeArrive := unstableArrival(originX, originY, homeX, homeY, home)
+
+		blastFrames = max(blastFrames, blastArrive)
+		homeFrames = max(homeFrames, max(homeArrive, unstableSceneTicks))
+		u.blastStep[i] = int32(blast)
+		u.homeStep[i] = int32(home)
+		u.blastArrive[i] = int32(blastArrive)
+		u.homeArrive[i] = int32(homeArrive)
+		u.blastPosX[i] = originX
+		u.blastPosY[i] = originY
+	}
+
+	u.remaining = remaining
+
+	u.rumbleEnd = unstableRumbleFrames
+	u.blastEnd = u.rumbleEnd + blastFrames
+	u.holdEnd = u.blastEnd + unstableHoldFrames
+	u.totalTick = u.holdEnd + homeFrames
+
+	u.buildJitter(&rng)
 	u.Reset()
 }
 
-// Reset rewinds the phases, keeping the target and motion.
-func (u *unstable) Reset() {
-	u.elapsed = 0
-	u.done = false
+// buildColors resolves each glyph's final gradient color and the hot color its
+// rumble scene ends on.
+func (u *unstable) buildColors() {
+	stops := u.gradient.Stops
+	u.spectrum = tteBuildSpectrum(u.spectrum[:0], stops, []int{unstableGradientSteps})
+
+	minY, maxY := 0, 0
+	if len(u.target.Glyphs) > 0 {
+		minY, maxY = u.target.Glyphs[0].Y, u.target.Glyphs[0].Y
+		for _, g := range u.target.Glyphs[1:] {
+			minY = min(minY, g.Y)
+			maxY = max(maxY, g.Y)
+		}
+	}
+	for i, g := range u.target.Glyphs {
+		if u.unstyled {
+			u.final[i] = tarang.Color{}
+			u.blastTint[i] = tarang.Color{}
+			continue
+		}
+		frac := 0.0
+		if span := maxY - minY; span > 0 {
+			frac = float64(maxY-g.Y) / float64(span)
+		}
+		u.final[i] = tteSpectrumAt(u.spectrum, frac)
+		u.blastTint[i] = u.final[i]
+		if u.color.Set {
+			u.blastTint[i] = u.color
+		}
+	}
 }
 
-// Step advances the phases by dt and draws the current frame.
+// buildJitter replays terminaltexteffects' rumble displacement cadence.
+func (u *unstable) buildJitter(rng *ttePythonRand) {
+	u.jitterX = resizeInt8s(u.jitterX, unstableRumbleFrames)
+	u.jitterY = resizeInt8s(u.jitterY, unstableRumbleFrames)
+	delay := unstableRumbleDelay
+	for step := range unstableRumbleFrames {
+		if step > unstableRumbleJitter && step%delay == 0 {
+			u.jitterY[step] = int8(rng.below(3) - 1)
+			u.jitterX[step] = int8(rng.below(3) - 1)
+			delay = max(delay-1, 1)
+		}
+	}
+}
+
+// Reset rewinds the timeline, keeping the precomputed choreography.
+func (u *unstable) Reset() {
+	u.tick = 0
+	u.elapsed = 0
+	u.drawnInitial = false
+	u.done = len(u.target.Glyphs) == 0
+}
+
+// Step advances the timeline by dt and draws the current frame.
 func (u *unstable) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) {
 	if len(u.target.Glyphs) == 0 {
-		if u.done {
+		if u.drawnInitial {
 			return false, true
 		}
 		dst.Clear(tarang.Style{})
+		u.drawnInitial = true
 		u.done = true
 		return true, true
 	}
-
+	if u.done && u.drawnInitial {
+		return false, true
+	}
 	if dt > 0 {
 		u.elapsed += dt
 	}
-	p := clamp01(float64(u.elapsed) / float64(u.duration))
-	done := u.elapsed >= u.duration
 
+	if u.duration > 0 && u.totalTick <= 1 {
+		changed := false
+		if !u.drawnInitial {
+			u.drawnInitial = true
+			u.tick = 1
+			changed = true
+		}
+		if u.elapsed >= u.duration {
+			u.done = true
+			u.render(dst)
+			return changed, true
+		}
+		if changed {
+			u.render(dst)
+		}
+		return changed, false
+	}
+
+	target := min(u.targetTick(), u.totalTick)
+	if u.drawnInitial && target <= u.tick {
+		return false, false
+	}
+	u.drawnInitial = true
+	u.tick = target
+	u.done = u.tick >= u.totalTick
+	u.render(dst)
+	return true, u.done
+}
+
+// targetTick maps elapsed time to the 1-based frame index.
+func (u *unstable) targetTick() int {
+	if u.duration > 0 {
+		return tteScaleTargetTick(u.elapsed, u.duration, u.totalTick) + 1
+	}
+	return tteScaleTargetTick(u.elapsed+time.Second/(2*tteTickRate), 0, 0) + 1
+}
+
+// render paints every glyph for the current frame.
+func (u *unstable) render(dst *tarang.Frame) {
 	dst.Clear(tarang.Style{})
-	unstyled := len(u.gradient.Stops) == 0
-	seconds := float64(u.elapsed) / float64(time.Second)
+	switch {
+	case u.tick <= u.rumbleEnd:
+		u.renderRumble(dst, u.tick)
+	case u.tick <= u.blastEnd:
+		u.renderBlast(dst, u.tick-u.rumbleEnd)
+	case u.tick <= u.holdEnd:
+		u.renderHold(dst)
+	default:
+		u.renderHome(dst, u.tick-u.holdEnd)
+	}
+}
 
+// renderRumble draws the shuffled glyphs while their colors heat toward the hot
+// color.
+func (u *unstable) renderRumble(dst *tarang.Frame, step int) {
+	idx := min((step-1)/unstableRumbleTicks, unstableSceneFrames-1)
+	dx := int(u.jitterX[step-1])
+	dy := int(u.jitterY[step-1])
 	for i, g := range u.target.Glyphs {
-		fc := u.colors[i]
-		if done {
-			dst.SetGlyph(g.X, g.Y, g, tarang.Style{FG: fc})
-			continue
+		style := tarang.Style{}
+		if !u.unstyled {
+			if u.color.Set {
+				style.FG = tteLerpColor(u.final[i], u.color, float64(idx)/unstableGradientSteps)
+			} else {
+				style.FG = u.final[i]
+			}
 		}
-
-		var x, y float64
-		var style tarang.Style
-		switch {
-		case p < unstableHeat:
-			heat := p / unstableHeat
-			amp := 0.35 + 2.2*heat
-			x = u.spawnX[i] + amp*unstableWave(seconds*u.freqX[i]+u.phaseX[i], u.wave)
-			y = u.spawnY[i] + amp*unstableWave(seconds*u.freqY[i]+u.phaseY[i], u.wave)
-			style.FG = u.hotColor(fc, heat, unstyled)
-		case p < unstableBurst:
-			burst := (p - unstableHeat) / (unstableBurst - unstableHeat)
-			t := ease.InCubic(burst)
-			x = u.spawnX[i] + (u.explodeX[i]-u.spawnX[i])*t
-			y = u.spawnY[i] + (u.explodeY[i]-u.spawnY[i])*t
-			style.FG = u.hotColor(fc, 1, unstyled)
-		default:
-			pull := (p - unstableBurst) / (1 - unstableBurst)
-			t := ease.OutCubic(pull)
-			x = u.explodeX[i] + (float64(g.X)-u.explodeX[i])*t
-			y = u.explodeY[i] + (float64(g.Y)-u.explodeY[i])*t
-			style.FG = u.hotColor(fc, 1-pull, unstyled)
-		}
-		dst.SetGlyph(int(math.Round(x)), int(math.Round(y)), g, style)
+		x := int(u.jumbleCol[i]) - 1 + dx
+		y := u.height - int(u.jumbleRow[i]) - dy
+		dst.SetGlyph(x, y, g, style)
 	}
-
-	u.done = done
-	return true, done
 }
 
-// hotColor blends a glyph's final color toward the hot color by heat.
-func (u *unstable) hotColor(fc tarang.Color, heat float64, unstyled bool) tarang.Color {
-	if unstyled {
-		return tarang.Color{}
+// renderBlast draws glyphs flying from their jumbled cells to the canvas edge.
+func (u *unstable) renderBlast(dst *tarang.Frame, step int) {
+	for i, g := range u.target.Glyphs {
+		style := tarang.Style{}
+		if !u.unstyled {
+			style.FG = u.blastTint[i]
+		}
+		col, row := u.blastCell(i, step)
+		dst.SetGlyph(col-1, u.height-row, g, style)
 	}
-	if !u.color.Set {
-		return fc
-	}
-	return fc.Lerp(u.color, clamp01(heat))
 }
 
-// unstableWave samples the shared jitter table at a phase in radians.
-func unstableWave(phase float64, table []float64) float64 {
-	idx := int(phase * (unstableWaveSize / (2 * math.Pi)))
-	return table[idx&(unstableWaveSize-1)]
+// renderHold draws every glyph parked on the canvas edge.
+func (u *unstable) renderHold(dst *tarang.Frame) {
+	for i, g := range u.target.Glyphs {
+		style := tarang.Style{}
+		if !u.unstyled {
+			style.FG = u.blastTint[i]
+		}
+		dst.SetGlyph(int(u.blastCol[i])-1, u.height-int(u.blastRow[i]), g, style)
+	}
+}
+
+// renderHome draws the reassembly easing back into the input cells while the
+// final scene cools the colors down.
+func (u *unstable) renderHome(dst *tarang.Frame, step int) {
+	idx := min((step-1)/unstableFinalTicks, unstableSceneFrames-1)
+	for i, g := range u.target.Glyphs {
+		style := tarang.Style{}
+		if !u.unstyled {
+			if u.color.Set {
+				style.FG = tteLerpColor(u.color, u.final[i], float64(idx)/unstableGradientSteps)
+			} else {
+				style.FG = u.final[i]
+			}
+		}
+		col, row := u.homeCell(i, step)
+		dst.SetGlyph(col-1, u.height-row, g, style)
+	}
+}
+
+// blastCell returns a glyph's cell during the explosion.
+func (u *unstable) blastCell(i, step int) (int, int) {
+	if step >= int(u.blastArrive[i]) {
+		return int(u.blastCol[i]), int(u.blastRow[i])
+	}
+	x, y := unstableStepPoint(
+		float64(u.jumbleCol[i]), float64(u.jumbleRow[i]),
+		float64(u.blastCol[i]), float64(u.blastRow[i]),
+		step, int(u.blastStep[i]),
+	)
+	return int(math.RoundToEven(x)), int(math.RoundToEven(y))
+}
+
+// homeCell returns a glyph's cell during the reassembly.
+func (u *unstable) homeCell(i, step int) (int, int) {
+	if step >= int(u.homeArrive[i]) {
+		return int(u.targetCol[i]), int(u.targetRow[i])
+	}
+	x, y := unstableStepPoint(
+		u.blastPosX[i], u.blastPosY[i],
+		float64(u.targetCol[i]), float64(u.targetRow[i]),
+		step, int(u.homeStep[i]),
+	)
+	return int(math.RoundToEven(x)), int(math.RoundToEven(y))
+}
+
+// unstableArrival returns the first step whose rounded cell is the path's end.
+//
+// terminaltexteffects drops a character from its active set as soon as its
+// rounded cell equals the waypoint, which happens before the final eased step.
+func unstableArrival(startX, startY, stopX, stopY float64, steps int) int {
+	if steps <= 1 {
+		return 1
+	}
+	stopCol, stopRow := int(math.RoundToEven(stopX)), int(math.RoundToEven(stopY))
+	for step := 1; step < steps; step++ {
+		x, y := unstableStepPoint(startX, startY, stopX, stopY, step, steps)
+		if int(math.RoundToEven(x)) == stopCol && int(math.RoundToEven(y)) == stopRow {
+			return step
+		}
+	}
+	return steps
+}
+
+// unstableStepPoint interpolates one path step the way terminaltexteffects does.
+func unstableStepPoint(startX, startY, stopX, stopY float64, step, steps int) (float64, float64) {
+	dist := tteHypot(stopX-startX, (stopY-startY)*2)
+	if steps < 1 || dist == 0 {
+		return stopX, stopY
+	}
+	factor := unstableOutExpo(float64(step) / float64(steps))
+	t := (factor * dist) / dist
+	inv := 1 - t
+	x := float64(inv*startX) + float64(t*stopX)
+	y := float64(inv*startY) + float64(t*stopY)
+	return x, y
+}
+
+// unstableOutExpo mirrors terminaltexteffects' out_expo easing.
+func unstableOutExpo(t float64) float64 {
+	if t >= 1 {
+		return 1
+	}
+	if t <= 0 {
+		return 0
+	}
+	return 1 - math.Pow(2, -10*t)
 }

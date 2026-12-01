@@ -369,7 +369,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals glyphs sequentially with an optional cursor",
 		Snippet:  "tarang.New(text, effects.Typewriter())",
 		Duration: 800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#38bdf8", "#818cf8", "#f472b6"},
 	},
 	"unstable": {
@@ -378,7 +378,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Jitters glyphs, explodes them outward, then pulls them home",
 		Snippet:  "tarang.New(text, effects.Unstable())",
 		Duration: 1700 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ff9200", "#8a008a", "#00d1ff"},
 	},
 	"vhstape": {
@@ -387,7 +387,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Plays text back like an old tape with tracking glitches and snow",
 		Snippet:  "tarang.New(text, effects.VHSTape())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ab48ff", "#e7b2b2", "#ff0000", "#00ff00"},
 	},
 	"waves": {

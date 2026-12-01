@@ -49,14 +49,27 @@ func bouncyBallsDrive(t *testing.T, p *tarang.Player) {
 }
 
 func TestBouncyBallsFinalFrame(t *testing.T) {
-	p := tarang.New("amit",
-		effects.BouncyBalls(effects.WithBouncyBallsDuration(300*time.Millisecond)),
-		tarang.WithSeed(7),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
-	bouncyBallsDrive(t, p)
-	if got := p.View(); got != "amit" {
-		t.Fatalf("final view = %q, want %q", got, "amit")
+	for _, prof := range []struct {
+		name    string
+		profile tarang.ColorProfile
+	}{
+		{"none", tarang.ProfileNone},
+		{"truecolor", tarang.ProfileTrueColor},
+	} {
+		t.Run(prof.name, func(t *testing.T) {
+			p := tarang.New("amit",
+				effects.BouncyBalls(effects.WithBouncyBallsDuration(300*time.Millisecond)),
+				tarang.WithSeed(7),
+				tarang.WithColorProfile(prof.profile),
+			)
+			bouncyBallsDrive(t, p)
+			if got := p.Frame().PlainString(); got != "amit" {
+				t.Fatalf("final plain = %q, want %q", got, "amit")
+			}
+			if prof.profile == tarang.ProfileTrueColor && !strings.Contains(p.View(), "\x1b[38;2;") {
+				t.Fatal("default gradient produced no truecolor foreground")
+			}
+		})
 	}
 }
 
@@ -69,6 +82,68 @@ func TestBouncyBallsEmptyText(t *testing.T) {
 	}
 	if ch, dn := fx.Step(0, f); ch || !dn {
 		t.Fatalf("post-done step = (%v,%v), want (false,true)", ch, dn)
+	}
+}
+
+// bouncyBallsFrames collects the first n frames after Player start.
+func bouncyBallsFrames(t *testing.T, p *tarang.Player, n int) []string {
+	t.Helper()
+	frames := []string{p.View()}
+	for range n {
+		if p.Done() {
+			break
+		}
+		p.Advance(time.Second / 60)
+		frames = append(frames, p.View())
+	}
+	return frames
+}
+
+func TestBouncyBallsNativeTiming(t *testing.T) {
+	// An unset duration and an explicit non-positive duration both run at
+	// terminaltexteffects' native 60 FPS tick speed.
+	mk := func(opts ...effects.BouncyBallsOption) *tarang.Player {
+		return tarang.New("abcdef",
+			effects.BouncyBalls(opts...),
+			tarang.WithSeed(11),
+			tarang.WithSize(20, 6),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second/60),
+		)
+	}
+	base := bouncyBallsFrames(t, mk(), 90)
+	zero := bouncyBallsFrames(t, mk(effects.WithBouncyBallsDuration(0)), 90)
+	neg := bouncyBallsFrames(t, mk(effects.WithBouncyBallsDuration(-time.Second)), 90)
+	if len(base) != len(zero) || len(base) != len(neg) {
+		t.Fatalf("frame counts = %d/%d/%d, want equal", len(base), len(zero), len(neg))
+	}
+	for i := range base {
+		if base[i] != zero[i] || base[i] != neg[i] {
+			t.Fatalf("frame %d differs between default and non-positive duration", i)
+		}
+	}
+}
+
+func TestBouncyBallsDurationScaling(t *testing.T) {
+	const d = 700 * time.Millisecond
+	p := tarang.New("bouncy",
+		effects.BouncyBalls(effects.WithBouncyBallsDuration(d)),
+		tarang.WithSeed(3),
+		tarang.WithSize(20, 6),
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	)
+	p.Advance(d - time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	want := tarang.New("bouncy", nil, tarang.WithSize(20, 6)).Frame().PlainString()
+	if got := p.Frame().PlainString(); got != want {
+		t.Fatalf("final plain = %q, want %q", got, want)
 	}
 }
 
@@ -88,8 +163,11 @@ func TestBouncyBallsDeterminism(t *testing.T) {
 	}
 	mid1, end1 := run(42)
 	mid2, end2 := run(42)
-	if mid1 != mid2 || end1 != "amit" || end2 != "amit" {
+	if mid1 != mid2 || end1 != end2 {
 		t.Fatalf("determinism failed: (%q,%q) vs (%q,%q)", mid1, end1, mid2, end2)
+	}
+	if got := tarang.New("amit", nil).Frame().PlainString(); end1 != got {
+		t.Fatalf("final = %q, want %q", end1, got)
 	}
 
 	p := tarang.New("amit",
@@ -129,24 +207,50 @@ func TestBouncyBallsWideGlyphs(t *testing.T) {
 	}
 }
 
+func TestBouncyBallsTinyBounds(t *testing.T) {
+	for _, b := range []struct {
+		name string
+		w, h int
+	}{
+		{"1x1", 1, 1},
+		{"2x1", 2, 1},
+	} {
+		t.Run(b.name, func(t *testing.T) {
+			p := tarang.New("你a",
+				effects.BouncyBalls(effects.WithBouncyBallsDuration(200*time.Millisecond)),
+				tarang.WithSize(b.w, b.h),
+				tarang.WithSeed(2),
+				tarang.WithColorProfile(tarang.ProfileNone),
+			)
+			bouncyBallsDrive(t, p)
+			checkParticleWide(t, p.Frame())
+			want := tarang.New("你a", nil, tarang.WithSize(b.w, b.h)).Frame().PlainString()
+			if got := p.Frame().PlainString(); got != want {
+				t.Fatalf("final plain = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func TestBouncyBallsOptions(t *testing.T) {
 	t.Run("custom symbol renders in flight", func(t *testing.T) {
 		p := tarang.New("a",
 			effects.BouncyBalls(
 				effects.WithBouncyBallsDuration(500*time.Millisecond),
-				effects.WithBouncyBallsSymbol('o'),
+				effects.WithBouncyBallsSymbol('@'),
 				effects.WithBouncyBallsGradient(tarang.Gradient{}),
 			),
 			tarang.WithSeed(1),
 			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithSize(10, 4),
 		)
 		found := false
-		for range 60 {
+		for range 120 {
 			if p.Done() {
 				break
 			}
 			p.Advance(10 * time.Millisecond)
-			if strings.Contains(p.View(), "o") {
+			if strings.Contains(p.View(), "@") {
 				found = true
 				break
 			}
@@ -156,39 +260,53 @@ func TestBouncyBallsOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("duration", func(t *testing.T) {
-		p := tarang.New("a",
-			effects.BouncyBalls(effects.WithBouncyBallsDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
+	t.Run("custom gradient settles styled", func(t *testing.T) {
+		p := tarang.New("ab",
+			effects.BouncyBalls(
+				effects.WithBouncyBallsDuration(200*time.Millisecond),
+				effects.WithBouncyBallsGradient(tarang.NewGradient(
+					tarang.MustHex("#ff0000"),
+					tarang.MustHex("#0000ff"),
+				)),
+			),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithSize(10, 4),
 		)
-		p.Advance(99 * time.Millisecond)
-		if p.Done() {
-			t.Fatal("finished before the configured duration")
-		}
-		p.Advance(time.Millisecond)
-		if !p.Done() {
-			t.Fatal("did not finish at the configured duration")
+		bouncyBallsDrive(t, p)
+		if !strings.Contains(p.View(), "\x1b[38;2;") {
+			t.Fatal("custom gradient produced no truecolor foreground")
 		}
 	})
 
-	t.Run("empty gradient stays unstyled", func(t *testing.T) {
-		p := tarang.New("a",
+	t.Run("empty gradient settles unstyled", func(t *testing.T) {
+		p := tarang.New("ab",
 			effects.BouncyBalls(
-				effects.WithBouncyBallsDuration(400*time.Millisecond),
+				effects.WithBouncyBallsDuration(200*time.Millisecond),
 				effects.WithBouncyBallsGradient(tarang.Gradient{}),
 			),
 			tarang.WithSeed(1),
+			tarang.WithSize(10, 4),
 		)
-		for range 50 {
-			if p.Done() {
-				break
-			}
-			p.Advance(10 * time.Millisecond)
-			if strings.Contains(p.View(), "\x1b") {
-				t.Fatalf("empty gradient produced ANSI: %q", p.View())
-			}
+		bouncyBallsDrive(t, p)
+		if strings.Contains(p.View(), "\x1b") {
+			t.Fatalf("settled view contains ANSI: %q", p.View())
 		}
 	})
+}
+
+func TestBouncyBallsZeroAlloc(t *testing.T) {
+	text := benchGrid(80, 24)
+	p := tarang.New(text, effects.BouncyBalls(), tarang.WithSize(80, 24))
+	buf := make([]byte, 0, 1<<20)
+	allocs := testing.AllocsPerRun(20, func() {
+		p.Reset()
+		p.Advance(33 * time.Millisecond)
+		buf = p.AppendANSI(buf[:0])
+	})
+	if allocs != 0 {
+		t.Fatalf("BouncyBalls allocs/op = %v, want 0", allocs)
+	}
 }
 
 func BenchmarkBouncyBalls80x24(b *testing.B) {

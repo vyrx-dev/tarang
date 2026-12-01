@@ -9,6 +9,17 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
+func bubblesDrive(t *testing.T, p *tarang.Player) {
+	t.Helper()
+	for range 800 {
+		if p.Done() {
+			return
+		}
+		p.Advance(20 * time.Millisecond)
+	}
+	t.Fatal("Bubbles did not finish")
+}
+
 func TestBubblesCompletionAndZeroAlloc(t *testing.T) {
 	p := tarang.New("amit",
 		effects.Bubbles(effects.WithBubblesDuration(400*time.Millisecond)),
@@ -19,9 +30,7 @@ func TestBubblesCompletionAndZeroAlloc(t *testing.T) {
 		t.Fatalf("start view = %q, want %q", got, "    ")
 	}
 
-	for !p.Done() {
-		p.Advance(20 * time.Millisecond)
-	}
+	bubblesDrive(t, p)
 	if got := p.View(); got != "amit" {
 		t.Fatalf("final view = %q, want %q", got, "amit")
 	}
@@ -40,25 +49,99 @@ func TestBubblesCompletionAndZeroAlloc(t *testing.T) {
 func TestBubblesPopFlash(t *testing.T) {
 	p := tarang.New("abcdefgh",
 		effects.Bubbles(
-			effects.WithBubblesDuration(400*time.Millisecond),
+			effects.WithBubblesDuration(1200*time.Millisecond),
 			effects.WithBubblesCount(1),
 		),
+		tarang.WithSize(24, 8),
+		tarang.WithSeed(4),
 		tarang.WithColorProfile(tarang.ProfileNone),
-		tarang.WithMaxStep(200*time.Millisecond),
+		tarang.WithMaxStep(20*time.Millisecond),
 	)
-	// A single bubble pops at 30% of the duration, before the glide starts.
-	p.Advance(120 * time.Millisecond)
 	found := false
-	for y := range p.Frame().Height() {
-		for x := range p.Frame().Width() {
-			switch p.Frame().At(x, y).Rune {
-			case '*', '○':
-				found = true
+	for range 400 {
+		if p.Done() {
+			break
+		}
+		p.Advance(20 * time.Millisecond)
+		for y := range p.Frame().Height() {
+			for x := range p.Frame().Width() {
+				switch p.Frame().At(x, y).Rune {
+				case '*', '\'':
+					found = true
+				}
 			}
+		}
+		if found {
+			break
 		}
 	}
 	if !found {
-		t.Fatalf("expected a pop flash at 120ms, frame = %q", p.Frame().PlainString())
+		t.Fatalf("expected a pop flash, frame = %q", p.Frame().PlainString())
+	}
+	bubblesDrive(t, p)
+	want := tarang.New("abcdefgh", nil, tarang.WithSize(24, 8)).Frame().PlainString()
+	if got := p.Frame().PlainString(); got != want {
+		t.Fatalf("final plain = %q, want %q", got, want)
+	}
+}
+
+// bubblesFrames collects the first n frames after Player start.
+func bubblesFrames(t *testing.T, p *tarang.Player, n int) []string {
+	t.Helper()
+	frames := []string{p.View()}
+	for range n {
+		if p.Done() {
+			break
+		}
+		p.Advance(time.Second / 60)
+		frames = append(frames, p.View())
+	}
+	return frames
+}
+
+func TestBubblesNativeTiming(t *testing.T) {
+	mk := func(opts ...effects.BubblesOption) *tarang.Player {
+		return tarang.New("abcdef",
+			effects.Bubbles(opts...),
+			tarang.WithSeed(11),
+			tarang.WithSize(20, 6),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second/60),
+		)
+	}
+	base := bubblesFrames(t, mk(), 120)
+	zero := bubblesFrames(t, mk(effects.WithBubblesDuration(0)), 120)
+	neg := bubblesFrames(t, mk(effects.WithBubblesDuration(-time.Second)), 120)
+	if len(base) != len(zero) || len(base) != len(neg) {
+		t.Fatalf("frame counts = %d/%d/%d, want equal", len(base), len(zero), len(neg))
+	}
+	for i := range base {
+		if base[i] != zero[i] || base[i] != neg[i] {
+			t.Fatalf("frame %d differs between default and non-positive duration", i)
+		}
+	}
+}
+
+func TestBubblesDurationScaling(t *testing.T) {
+	const d = 900 * time.Millisecond
+	p := tarang.New("bubbles",
+		effects.Bubbles(effects.WithBubblesDuration(d)),
+		tarang.WithSeed(3),
+		tarang.WithSize(24, 8),
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	)
+	p.Advance(d - time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	want := tarang.New("bubbles", nil, tarang.WithSize(24, 8)).Frame().PlainString()
+	if got := p.Frame().PlainString(); got != want {
+		t.Fatalf("final plain = %q, want %q", got, want)
 	}
 }
 
@@ -67,6 +150,7 @@ func TestBubblesDeterminismAndReset(t *testing.T) {
 		return tarang.New("amit",
 			effects.Bubbles(effects.WithBubblesDuration(400*time.Millisecond)),
 			tarang.WithSeed(23),
+			tarang.WithSize(16, 6),
 			tarang.WithMaxStep(50*time.Millisecond),
 		)
 	}
@@ -82,12 +166,8 @@ func TestBubblesDeterminismAndReset(t *testing.T) {
 	if m1 != m2 {
 		t.Fatalf("mid frames differ:\n%q\n%q", m1, m2)
 	}
-	for !p1.Done() {
-		p1.Advance(50 * time.Millisecond)
-	}
-	for !p2.Done() {
-		p2.Advance(50 * time.Millisecond)
-	}
+	bubblesDrive(t, p1)
+	bubblesDrive(t, p2)
 	if p1.View() != p2.View() {
 		t.Fatal("final frames differ between identical seeds")
 	}
@@ -99,11 +179,10 @@ func TestBubblesDeterminismAndReset(t *testing.T) {
 	if before != after {
 		t.Fatalf("Reset changed the frame:\n%q\n%q", before, after)
 	}
-	for !p3.Done() {
-		p3.Advance(50 * time.Millisecond)
-	}
-	if got := p3.Frame().PlainString(); got != "amit" {
-		t.Fatalf("post-Reset final text = %q, want %q", got, "amit")
+	bubblesDrive(t, p3)
+	want := tarang.New("amit", nil, tarang.WithSize(16, 6)).Frame().PlainString()
+	if got := p3.Frame().PlainString(); got != want {
+		t.Fatalf("post-Reset final text = %q, want %q", got, want)
 	}
 }
 
@@ -186,31 +265,38 @@ func TestBubblesEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Bubbles(effects.WithBubblesDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1699*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1700ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1700ms default duration")
-		}
-	})
-
 	t.Run("count clamps to at least one", func(t *testing.T) {
-		for _, count := range []int{0, -3} {
+		for _, count := range []int{0, -3, 1} {
 			p := tarang.New("ab",
 				effects.Bubbles(
-					effects.WithBubblesDuration(100*time.Millisecond),
+					effects.WithBubblesDuration(150*time.Millisecond),
 					effects.WithBubblesCount(count),
 				),
 				tarang.WithColorProfile(tarang.ProfileNone),
-				tarang.WithMaxStep(100*time.Millisecond),
+				tarang.WithMaxStep(150*time.Millisecond),
 			)
-			p.Advance(100 * time.Millisecond)
+			p.Advance(150 * time.Millisecond)
 			if !p.Done() || p.View() != "ab" {
 				t.Fatalf("count=%d: done=%v view=%q", count, p.Done(), p.View())
+			}
+		}
+	})
+
+	t.Run("custom count settles", func(t *testing.T) {
+		for _, count := range []int{1, 3, 7} {
+			p := tarang.New("bubbles",
+				effects.Bubbles(
+					effects.WithBubblesDuration(300*time.Millisecond),
+					effects.WithBubblesCount(count),
+				),
+				tarang.WithSize(24, 8),
+				tarang.WithSeed(5),
+				tarang.WithColorProfile(tarang.ProfileNone),
+			)
+			bubblesDrive(t, p)
+			want := tarang.New("bubbles", nil, tarang.WithSize(24, 8)).Frame().PlainString()
+			if got := p.Frame().PlainString(); got != want {
+				t.Fatalf("count=%d final plain = %q, want %q", count, got, want)
 			}
 		}
 	})
@@ -226,6 +312,24 @@ func TestBubblesEdgeCases(t *testing.T) {
 		p.Advance(100 * time.Millisecond)
 		if strings.Contains(p.View(), "\x1b") {
 			t.Fatalf("settled view contains ANSI: %q", p.View())
+		}
+	})
+
+	t.Run("custom gradient settles styled", func(t *testing.T) {
+		p := tarang.New("ab",
+			effects.Bubbles(
+				effects.WithBubblesDuration(150*time.Millisecond),
+				effects.WithBubblesGradient(tarang.NewGradient(
+					tarang.MustHex("#ff0000"),
+					tarang.MustHex("#0000ff"),
+				)),
+			),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(150*time.Millisecond),
+		)
+		p.Advance(150 * time.Millisecond)
+		if !strings.Contains(p.View(), "\x1b[38;2;") {
+			t.Fatal("custom gradient produced no truecolor foreground")
 		}
 	})
 }

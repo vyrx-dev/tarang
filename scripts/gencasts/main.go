@@ -94,7 +94,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Drops glyphs as bouncing balls that morph back on landing",
 		Snippet:  "tarang.New(text, effects.BouncyBalls())",
 		Duration: 1400 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#f8ffae", "#43c6ac", "#d1f4a5", "#96e2a4"},
 	},
 	"bubbles": {
@@ -103,7 +103,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Floats text in drifting bubble rings and pops them in turn",
 		Snippet:  "tarang.New(text, effects.Bubbles())",
 		Duration: 1700 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#d33aff", "#7395c4", "#43c2a7", "#02ff7f"},
 	},
 	"burn": {
@@ -130,7 +130,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Dissolves text into dust, vacuums it upward, and streams it back",
 		Snippet:  "tarang.New(text, effects.Crumble())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#5ce1ff", "#ff8c00", "#ffffff"},
 	},
 	"decrypt": {

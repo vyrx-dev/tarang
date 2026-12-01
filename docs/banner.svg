@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -6 340 68" role="img" aria-label="Tarang" fill="currentColor">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="64 0 240 56" width="240" height="56" role="img" aria-label="Tarang" fill="currentColor">
   <style>
-    svg { color: #111113; --accent: #ae2856; }
+    svg { color: #111113; }
     @media (prefers-color-scheme: dark) {
-      svg { color: #ececee; --accent: #f082a8; }
+      svg { color: #ececee; }
     }
   </style>
-  <path fill="var(--accent)" d="M0 31h7v-7h7v-7h7v-7h14v7h7v7h7v7H35v-7h-7v-7h-7v7h-7v7H7v7H0Z"/>
   <path d="M64 7h30v6h-30zM64 13h30v6h-30zM76 19h6v6h-6zM76 25h6v6h-6zM76 31h6v6h-6zM76 37h6v6h-6zM76 43h6v6h-6z"/>
   <path d="M112 7h18v6h-18zM106 13h12v6h-12zM124 13h12v6h-12zM106 19h6v6h-6zM130 19h6v6h-6zM106 25h30v6h-30zM106 31h30v6h-30zM106 37h6v6h-6zM130 37h6v6h-6zM106 43h6v6h-6zM130 43h6v6h-6z"/>
   <path d="M148 7h24v6h-24zM148 13h12v6h-12zM166 13h12v6h-12zM148 19h6v6h-6zM172 19h6v6h-6zM148 25h24v6h-24zM148 31h18v6h-18zM148 37h6v6h-6zM166 37h6v6h-6zM148 43h6v6h-6zM172 43h6v6h-6z"/>

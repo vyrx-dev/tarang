@@ -147,6 +147,8 @@
   const viewDocs = document.getElementById("view-docs");
   const sectionTabs = document.querySelectorAll(".section-tab");
 
+  const mobileLayout = window.matchMedia("(max-width: 880px)");
+  const filterToggle = document.getElementById("filter-toggle");
   const searchInput = document.getElementById("effect-search");
   const categoryChips = document.getElementById("category-chips");
   const effectGrid = document.getElementById("effect-grid");
@@ -166,6 +168,11 @@
   const zoomCopy = document.getElementById("zoom-copy");
   const zoomClose = document.getElementById("zoom-close");
 
+  const docsMenu = document.getElementById("docs-menu");
+  const docsMobilePage = document.getElementById("docs-mobile-page");
+  const docsDrawer = document.getElementById("docs-drawer");
+  const docsSidebar = document.getElementById("docs-sidebar");
+  const docsArticle = viewDocs.querySelector(".docs-article");
   const docsNav = document.getElementById("docs-nav");
   const docsContent = document.getElementById("docs-content");
   const docsPager = document.getElementById("docs-pager");
@@ -176,7 +183,6 @@
   const themeToggle = document.getElementById("theme-toggle");
   const metaThemeColor = document.getElementById("meta-theme-color");
   const brandHome = document.getElementById("brand-home");
-  const heroWordmark = document.getElementById("hero-wordmark");
 
   const sponsorOpen = document.getElementById("sponsor-open");
   const showcaseSupport = document.getElementById("showcase-support");
@@ -272,47 +278,6 @@
     e.preventDefault();
     window.location.reload();
   });
-
-  function initWordmark() {
-    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const glyphs = [...heroWordmark.querySelectorAll("g")];
-    let wave = [];
-
-    const replay = () => {
-      if (heroWordmark.disabled || wave.some((animation) => animation.playState === "running")) return;
-      wave = glyphs.map((glyph, i) => glyph.animate(
-        [
-          { transform: "translateY(0)" },
-          { transform: "translateY(-6px)", color: "var(--accent)", offset: 0.38 },
-          { transform: "translateY(2px)", offset: 0.72 },
-          { transform: "translateY(0)" },
-        ],
-        { duration: 680, delay: i * 90, easing: "ease-in-out" }
-      ));
-    };
-
-    const syncPreference = () => {
-      heroWordmark.disabled = motionPreference.matches;
-      if (motionPreference.matches) wave.forEach((animation) => animation.cancel());
-    };
-
-    syncPreference();
-    motionPreference.addEventListener("change", syncPreference);
-    heroWordmark.addEventListener("click", replay);
-    heroWordmark.addEventListener("pointerenter", (e) => {
-      if (e.pointerType === "mouse") replay();
-    });
-
-    // Wait until the wordmark is visible, including when the site opens on Docs.
-    if ("IntersectionObserver" in window && !heroWordmark.disabled) {
-      const entrance = new IntersectionObserver(([entry]) => {
-        if (!entry.isIntersecting) return;
-        replay();
-        entrance.disconnect();
-      });
-      entrance.observe(heroWordmark);
-    }
-  }
 
   // ── Funding / Sponsorship UI ────────────────────────────────────────────
 
@@ -519,7 +484,7 @@
       zoomBtn.append(createZoomIcon());
       zoomBtn.addEventListener("click", () => openZoom(idx));
 
-      screen.append(playerEl, zoomBtn);
+      screen.append(playerEl);
 
       const bar = document.createElement("div");
       bar.className = "card-bar";
@@ -558,7 +523,7 @@
       copyBtn.title = `Copy ${fx.snippet}`;
       copyBtn.setAttribute("data-copy", fx.snippet);
 
-      actions.append(replayBtn, copyBtn);
+      actions.append(replayBtn, copyBtn, zoomBtn);
       bar.append(name, actions);
       card.append(screen, bar);
       fragment.append(card);
@@ -573,7 +538,11 @@
     });
 
     effectGrid.replaceChildren(fragment);
+    observeCards();
+  }
 
+  function observeCards() {
+    state.cardObserver?.disconnect();
     if ("IntersectionObserver" in window) {
       state.cardObserver = new IntersectionObserver(
         (entries) => {
@@ -584,7 +553,7 @@
             syncCardPlayback(rec);
           }
         },
-        { rootMargin: "120px 0px", threshold: 0.01 }
+        { rootMargin: mobileLayout.matches ? "0px" : "120px 0px", threshold: 0.01 }
       );
       for (const rec of state.cards.values()) {
         state.cardObserver.observe(rec.card);
@@ -734,6 +703,21 @@
     return ordered;
   }
 
+  function setFiltersOpen(open) {
+    filterToggle.setAttribute("aria-expanded", String(open));
+    if (open) categoryChips.querySelector(".is-active")?.focus();
+  }
+
+  filterToggle.addEventListener("click", () => {
+    setFiltersOpen(filterToggle.getAttribute("aria-expanded") === "false");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (filterToggle.getAttribute("aria-expanded") === "true" && !filterToggle.parentElement.contains(e.target)) {
+      setFiltersOpen(false);
+    }
+  });
+
   function renderCategoryChips() {
     if (!categoryChips) return;
     const counts = new Map();
@@ -753,12 +737,23 @@
       btn.append(count);
       btn.addEventListener("click", () => {
         state.category = cat;
-        renderCategoryChips();
+        const active = categoryChips.querySelector(".is-active");
+        active.classList.remove("is-active");
+        active.setAttribute("aria-pressed", "false");
+        btn.classList.add("is-active");
+        btn.setAttribute("aria-pressed", "true");
+        filterToggle.classList.toggle("is-active", cat !== "All");
+        filterToggle.setAttribute("aria-label", cat === "All" ? "Filters" : `Filters, active category: ${cat}`);
+        if (mobileLayout.matches) {
+          setFiltersOpen(false);
+          filterToggle.focus();
+        }
         applyFilters();
       });
       return btn;
     });
     categoryChips.replaceChildren(...chips);
+    filterToggle.disabled = false;
   }
 
   function applyFilters() {
@@ -816,6 +811,28 @@
 
   // ── Docs Section ────────────────────────────────────────────────────────
 
+  function syncMobileLayout() {
+    searchInput.placeholder = mobileLayout.matches ? "Search effects" : "Filter";
+    if (mobileLayout.matches) {
+      docsDrawer.firstElementChild.append(docsSidebar);
+    } else {
+      if (docsDrawer.open) docsDrawer.close();
+      docsArticle.before(docsSidebar);
+      setFiltersOpen(false);
+    }
+  }
+
+  mobileLayout.addEventListener("change", () => {
+    syncMobileLayout();
+    if (state.cards.size) observeCards();
+  });
+
+  docsMenu.addEventListener("click", () => docsDrawer.showModal());
+  document.getElementById("docs-drawer-close").addEventListener("click", () => docsDrawer.close());
+  docsDrawer.addEventListener("click", (e) => {
+    if (e.target === docsDrawer || e.target.closest("a[href]")) docsDrawer.close();
+  });
+
   function renderDocsNav() {
     const items = [];
     let group;
@@ -834,6 +851,7 @@
       if (page.slug === state.docSlug) {
         link.className = "is-active";
         link.setAttribute("aria-current", "page");
+        docsMobilePage.textContent = page.title;
       }
       item.append(link);
       items.push(item);
@@ -1156,6 +1174,8 @@
     const [targetDoc, targetHeading = ""] = legacy ? legacy.split("/") : [slug, parts[2]];
 
     state.section = targetSection;
+    if (docsDrawer.open) docsDrawer.close();
+    setFiltersOpen(false);
 
     sectionTabs.forEach((tab) => {
       const active = tab.dataset.section === targetSection;
@@ -1217,6 +1237,13 @@
       return;
     }
 
+    if (e.key === "Escape" && filterToggle.getAttribute("aria-expanded") === "true") {
+      e.preventDefault();
+      setFiltersOpen(false);
+      filterToggle.focus();
+      return;
+    }
+
     if (e.key === "/" && !inInput && state.section === "showcase") {
       e.preventDefault();
       if (searchInput) searchInput.focus();
@@ -1236,7 +1263,7 @@
   async function boot() {
     initTheme();
     initFunding();
-    initWordmark();
+    syncMobileLayout();
     renderDocsNav();
     applyRoute();
 

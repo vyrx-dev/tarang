@@ -91,6 +91,8 @@
   const categoryChips = document.getElementById("category-chips");
   const effectGrid = document.getElementById("effect-grid");
   const emptyState = document.getElementById("empty-state");
+  const effectsSidebar = document.getElementById("effects-sidebar");
+  const effectsNav = document.getElementById("effects-nav");
   const wipSection = document.getElementById("wip-section");
   const wipNote = document.getElementById("wip-note");
   const wipList = document.getElementById("wip-list");
@@ -113,12 +115,12 @@
 
   const themeToggle = document.getElementById("theme-toggle");
   const metaThemeColor = document.getElementById("meta-theme-color");
-  const footerSponsorOpen = document.getElementById("footer-sponsor-open");
+  const brandHome = document.getElementById("brand-home");
+  const heroWordmark = document.getElementById("hero-wordmark");
 
   const sponsorOpen = document.getElementById("sponsor-open");
-  const docsSupportOpen = document.getElementById("docs-support-open");
   const showcaseSupport = document.getElementById("showcase-support");
-  const showcaseSupportLinks = document.getElementById("showcase-support-links");
+  const showcaseSponsorOpen = document.getElementById("showcase-sponsor-open");
   const sponsorDialog = document.getElementById("sponsor-dialog");
   const sponsorClose = document.getElementById("sponsor-close");
   const sponsorModalLinks = document.getElementById("sponsor-modal-links");
@@ -202,6 +204,56 @@
     });
   }
 
+  // ── Brand ───────────────────────────────────────────────────────────────
+
+  brandHome.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (window.location.href !== brandHome.href) return;
+    e.preventDefault();
+    window.location.reload();
+  });
+
+  function initWordmark() {
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const glyphs = [...heroWordmark.querySelectorAll("g")];
+    let wave = [];
+
+    const replay = () => {
+      if (heroWordmark.disabled || wave.some((animation) => animation.playState === "running")) return;
+      wave = glyphs.map((glyph, i) => glyph.animate(
+        [
+          { transform: "translateY(0)" },
+          { transform: "translateY(-6px)", color: "var(--accent)", offset: 0.38 },
+          { transform: "translateY(2px)", offset: 0.72 },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 680, delay: i * 90, easing: "ease-in-out" }
+      ));
+    };
+
+    const syncPreference = () => {
+      heroWordmark.disabled = motionPreference.matches;
+      if (motionPreference.matches) wave.forEach((animation) => animation.cancel());
+    };
+
+    syncPreference();
+    motionPreference.addEventListener("change", syncPreference);
+    heroWordmark.addEventListener("click", replay);
+    heroWordmark.addEventListener("pointerenter", (e) => {
+      if (e.pointerType === "mouse") replay();
+    });
+
+    // Wait until the wordmark is visible, including when the site opens on Docs.
+    if ("IntersectionObserver" in window && !heroWordmark.disabled) {
+      const entrance = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return;
+        replay();
+        entrance.disconnect();
+      });
+      entrance.observe(heroWordmark);
+    }
+  }
+
   // ── Funding / Sponsorship UI ────────────────────────────────────────────
 
   function initFunding() {
@@ -211,9 +263,7 @@
     if (entries.length === 0) return;
 
     if (sponsorOpen) sponsorOpen.hidden = false;
-    if (docsSupportOpen) docsSupportOpen.hidden = false;
     if (showcaseSupport) showcaseSupport.hidden = false;
-    if (footerSponsorOpen) footerSponsorOpen.hidden = false;
 
     const openDialog = () => {
       if (sponsorDialog && typeof sponsorDialog.showModal === "function") {
@@ -224,27 +274,12 @@
     };
 
     if (sponsorOpen) sponsorOpen.addEventListener("click", openDialog);
-    if (docsSupportOpen) docsSupportOpen.addEventListener("click", openDialog);
-    if (footerSponsorOpen) footerSponsorOpen.addEventListener("click", openDialog);
+    if (showcaseSponsorOpen) showcaseSponsorOpen.addEventListener("click", openDialog);
     if (sponsorClose) sponsorClose.addEventListener("click", () => sponsorDialog.close());
     if (sponsorDialog) {
       sponsorDialog.addEventListener("click", (e) => {
         if (e.target === sponsorDialog) sponsorDialog.close();
       });
-    }
-
-    if (showcaseSupportLinks) {
-      const nodes = [];
-      entries.forEach((item, i) => {
-        if (i > 0) nodes.push(document.createTextNode(" · "));
-        const a = document.createElement("a");
-        a.href = item.url;
-        a.target = "_blank";
-        a.rel = "noopener";
-        a.textContent = item.label;
-        nodes.push(a);
-      });
-      showcaseSupportLinks.replaceChildren(...nodes);
     }
 
     if (sponsorModalLinks) {
@@ -256,21 +291,20 @@
           a.rel = "noopener";
           a.className = "sponsor-item";
 
-          const meta = document.createElement("span");
-          const title = document.createElement("span");
-          title.className = "sponsor-item-title";
-          title.textContent = item.label;
-          const note = document.createElement("span");
-          note.className = "sponsor-item-note";
-          note.textContent = item.note || "";
-          meta.append(title, note);
+          const ns = "http://www.w3.org/2000/svg";
+          const icon = document.createElementNS(ns, "svg");
+          icon.setAttribute("viewBox", "0 0 24 24");
+          icon.setAttribute("aria-hidden", "true");
+          const path = document.createElementNS(ns, "path");
+          path.setAttribute("d", item.iconPath);
+          icon.append(path);
 
           const arrow = document.createElement("span");
           arrow.className = "sponsor-item-arrow";
           arrow.setAttribute("aria-hidden", "true");
           arrow.textContent = "↗";
 
-          a.append(meta, arrow);
+          a.append(icon, item.label, arrow);
           return a;
         })
       );
@@ -408,6 +442,8 @@
       const card = document.createElement("article");
       card.className = "fx-card";
       card.dataset.name = fx.name;
+      card.tabIndex = -1;
+      card.setAttribute("aria-label", fx.title);
 
       const screen = document.createElement("div");
       screen.className = "card-screen";
@@ -496,6 +532,61 @@
     } else {
       syncAllGridPlayers();
     }
+  }
+
+  // ── Showcase Sidebar ────────────────────────────────────────────────────
+
+  function renderEffectsNav() {
+    const records = [...state.cards.values()].filter((rec) => rec.fx.ready);
+    const ordered = records.slice().sort((a, b) => a.fx.title.localeCompare(b.fx.title));
+    let preferred;
+
+    const setCurrent = (rec) => {
+      const active = effectsNav.querySelector('[aria-current="location"]');
+      const next = rec?.navItem.firstElementChild;
+      if (active === next) return;
+      active?.removeAttribute("aria-current");
+      if (!next) return;
+      next.setAttribute("aria-current", "location");
+
+      // Keep the current effect visible inside the sidebar without moving the page.
+      const item = next.getBoundingClientRect();
+      const nav = effectsNav.getBoundingClientRect();
+      if (item.top < nav.top) effectsNav.scrollTop += item.top - nav.top;
+      if (item.bottom > nav.bottom) effectsNav.scrollTop += item.bottom - nav.bottom;
+    };
+
+    effectsNav.replaceChildren(...ordered.map((rec) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = rec.fx.title;
+      button.addEventListener("click", () => {
+        preferred = rec;
+        setCurrent(rec);
+        rec.card.focus({ preventScroll: true });
+        rec.card.scrollIntoView({ block: "start" });
+      });
+      item.append(button);
+      rec.navItem = item;
+      return item;
+    }));
+
+    if (!("IntersectionObserver" in window)) return;
+    const visible = new Set();
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      // A jump can land beside another card or stop at the end of the page.
+      if (preferred && !preferred.card.hidden && visible.has(preferred.card)) {
+        setCurrent(preferred);
+      } else {
+        setCurrent(records.find(({ card }) => !card.hidden && visible.has(card)));
+      }
+    }, { rootMargin: "-80px 0px -30% 0px", threshold: 0 });
+    records.forEach(({ card }) => observer.observe(card));
   }
 
   // ── Zoom Lightbox ───────────────────────────────────────────────────────
@@ -617,11 +708,16 @@
       const qMatch = effectMatches(rec.fx, query);
       const show = catMatch && qMatch;
       rec.card.hidden = !show;
+      if (rec.navItem) {
+        rec.navItem.hidden = !show;
+        if (!show) rec.navItem.firstElementChild.removeAttribute("aria-current");
+      }
       if (show) visibleCount += 1;
       syncCardPlayback(rec);
     }
 
     if (emptyState) emptyState.hidden = visibleCount > 0;
+    effectsSidebar.hidden = !effectsNav.querySelector("li:not([hidden])");
   }
 
   if (searchInput) {
@@ -1059,6 +1155,7 @@
   async function boot() {
     initTheme();
     initFunding();
+    initWordmark();
     renderDocsNav();
     applyRoute();
 
@@ -1081,6 +1178,7 @@
 
     renderCategoryChips();
     renderGallery();
+    renderEffectsNav();
     renderWip();
     applyFilters();
   }

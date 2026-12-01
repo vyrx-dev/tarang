@@ -70,7 +70,7 @@
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="topbar-left">
-        <a class="brand" href="#showcase" aria-label="Tarang home">
+        <a class="brand" id="brand-home" href="./" aria-label="Tarang home">
           <img class="brand-mark" src="favicon.svg" alt="" width="20" height="20" aria-hidden="true">
           <span>tarang</span>
         </a>
@@ -80,7 +80,7 @@
         </nav>
       </div>
       <div class="topbar-right">
-        <button type="button" class="nav-action" id="sponsor-open" hidden>Sponsor</button>
+        <button type="button" class="sponsor-button" id="sponsor-open" hidden>Sponsor</button>
         <a class="nav-icon" href="https://github.com/vyrx-dev/tarang" target="_blank" rel="noopener" aria-label="Source code on GitHub" title="GitHub">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
@@ -104,20 +104,30 @@
     <section id="view-showcase" class="view" aria-label="Effect showcase">
       <div class="container">
         <header class="hero">
-          <h1 class="hero-title">
-            <img class="hero-logo" src="banner.svg" alt="Tarang" width="640" height="128" fetchpriority="high">
-          </h1>
-          <p class="hero-lead">
-            <span class="hero-lead-strong">Animation library for terminal UIs.</span>
-            Faithful terminal text effects in Go with zero allocations per frame, Bubble&nbsp;Tea&nbsp;v2 ready.
-          </p>
-          <div class="install">
-            <span class="install-prompt" aria-hidden="true">$</span>
-            <code id="install-cmd">go get github.com/vyrx-dev/tarang</code>
-            <button type="button" class="icon-copy" data-copy="go get github.com/vyrx-dev/tarang" aria-label="Copy install command" title="Copy">
-              <svg class="i-copy" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>
-              <svg class="i-check" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>
+          <h1 class="hero-title" aria-label="Tarang">
+            <button type="button" id="hero-wordmark" class="hero-wordmark" aria-label="Replay Tarang wordmark animation" disabled>
+              <svg class="hero-logo" viewBox="0 0 304 56" width="304" height="56" fill="currentColor" aria-hidden="true">
+                <g><path fill="var(--accent)" d="M0 31h7v-7h7v-7h7v-7h14v7h7v7h7v7H35v-7h-7v-7h-7v7h-7v7H7v7H0Z"/></g>
+                <g><path d="M64 7h30v6h-30zM64 13h30v6h-30zM76 19h6v6h-6zM76 25h6v6h-6zM76 31h6v6h-6zM76 37h6v6h-6zM76 43h6v6h-6z"/></g>
+                <g><path d="M112 7h18v6h-18zM106 13h12v6h-12zM124 13h12v6h-12zM106 19h6v6h-6zM130 19h6v6h-6zM106 25h30v6h-30zM106 31h30v6h-30zM106 37h6v6h-6zM130 37h6v6h-6zM106 43h6v6h-6zM130 43h6v6h-6z"/></g>
+                <g><path d="M148 7h24v6h-24zM148 13h12v6h-12zM166 13h12v6h-12zM148 19h6v6h-6zM172 19h6v6h-6zM148 25h24v6h-24zM148 31h18v6h-18zM148 37h6v6h-6zM166 37h6v6h-6zM148 43h6v6h-6zM172 43h6v6h-6z"/></g>
+                <g><path d="M196 7h18v6h-18zM190 13h12v6h-12zM208 13h12v6h-12zM190 19h6v6h-6zM214 19h6v6h-6zM190 25h30v6h-30zM190 31h30v6h-30zM190 37h6v6h-6zM214 37h6v6h-6zM190 43h6v6h-6zM214 43h6v6h-6z"/></g>
+                <g><path d="M232 7h6v6h-6zM256 7h6v6h-6zM232 13h12v6h-12zM256 13h6v6h-6zM232 19h18v6h-18zM256 19h6v6h-6zM232 25h6v6h-6zM244 25h6v6h-6zM256 25h6v6h-6zM232 31h6v6h-6zM244 31h18v6h-18zM232 37h6v6h-6zM250 37h12v6h-12zM232 43h6v6h-6zM256 43h6v6h-6z"/></g>
+                <g><path d="M280 7h24v6h-24zM274 13h12v6h-12zM274 19h6v6h-6zM274 25h6v6h-6zM286 25h18v6h-18zM274 31h6v6h-6zM298 31h6v6h-6zM274 37h12v6h-12zM298 37h6v6h-6zM280 43h24v6h-24z"/></g>
+              </svg>
             </button>
+          </h1>
+          <p class="hero-lead">Animation library for terminal UIs.</p>
+          <div class="hero-actions">
+            <div class="install">
+              <span class="install-prompt" aria-hidden="true">$</span>
+              <code id="install-cmd">go get github.com/vyrx-dev/tarang</code>
+              <button type="button" class="icon-copy" data-copy="go get github.com/vyrx-dev/tarang" aria-label="Copy install command" title="Copy">
+                <svg class="i-copy" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H3A1.5 1.5 0 0 0 1.5 3v6A1.5 1.5 0 0 0 3 10.5h.5"/></svg>
+                <svg class="i-check" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg>
+              </button>
+            </div>
+            <a class="quick-start" href="#docs/getting-started">Quick Start <span aria-hidden="true">→</span></a>
           </div>
         </header>
 
@@ -131,23 +141,32 @@
             </label>
           </div>
 
-          <div class="card-grid" id="effect-grid">
-            <div class="terminal-skeleton">loading…</div>
-          </div>
-          <p class="empty-state" id="empty-state" hidden>Nothing matches that filter.</p>
+          <div class="gallery-layout">
+            <nav class="effects-sidebar" id="effects-sidebar" aria-label="Jump to an effect" hidden>
+              <p class="docs-nav-title">Effects</p>
+              <ul class="docs-nav effects-nav" id="effects-nav"></ul>
+            </nav>
+            <div class="gallery-content">
+              <div class="card-grid" id="effect-grid">
+                <div class="terminal-skeleton">loading…</div>
+              </div>
+              <p class="empty-state" id="empty-state" hidden>Nothing matches that filter.</p>
 
-          <div class="wip-section" id="wip-section" hidden>
-            <div class="wip-head">
-              <span class="wip-label">In progress</span>
-              <span class="wip-note" id="wip-note"></span>
+              <div class="wip-section" id="wip-section" hidden>
+                <div class="wip-head">
+                  <span class="wip-label">In progress</span>
+                  <span class="wip-note" id="wip-note"></span>
+                </div>
+                <div class="wip-list" id="wip-list"></div>
+              </div>
             </div>
-            <div class="wip-list" id="wip-list"></div>
           </div>
         </section>
 
-        <p class="support-line" id="showcase-support" hidden>
-          Tarang is free and MIT licensed. If it saves you time, you can support it on <span id="showcase-support-links"></span>.
-        </p>
+        <div class="support-line" id="showcase-support" hidden>
+          <span>Tarang is free and MIT licensed.</span>
+          <button type="button" class="sponsor-button" id="showcase-sponsor-open">Sponsor</button>
+        </div>
       </div>
     </section>
 
@@ -171,7 +190,6 @@
             <nav class="docs-pager" id="docs-pager" aria-label="Page navigation" hidden></nav>
             <footer class="docs-footer">
               <a id="docs-edit-link" href="https://github.com/vyrx-dev/tarang/blob/main/README.md" target="_blank" rel="noopener">View source on GitHub ↗</a>
-              <button type="button" class="text-link" id="docs-support-open" hidden>Support Tarang</button>
             </footer>
           </article>
 
@@ -192,11 +210,11 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>tarang · MIT · <a href="https://heyamit.dev" target="_blank" rel="noopener">Amit</a></span>
+      <span>Developed by <a href="https://heyamit.dev" target="_blank" rel="noopener">Amit</a></span>
       <div class="footer-links">
-        <a href="https://github.com/vyrx-dev/tarang" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/vyrx-dev/tarang/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+        <span aria-hidden="true">·</span>
         <a href="llms.txt" target="_blank" rel="noopener">llms.txt</a>
-        <button type="button" class="footer-link-btn" id="footer-sponsor-open" hidden>Sponsor</button>
       </div>
     </div>
   </footer>
@@ -225,7 +243,7 @@
       <h2 id="sponsor-dialog-title">Support Tarang</h2>
       <button type="button" class="nav-icon dialog-close" id="sponsor-close" aria-label="Close dialog">✕</button>
     </div>
-    <p class="dialog-lead">Tarang is free and MIT licensed. Support pays for maintenance, new effects, and terminal compatibility work.</p>
+    <p class="dialog-lead">Your support helps me maintain Tarang and build open-source terminal tools.</p>
     <div class="sponsor-list" id="sponsor-modal-links"></div>
   </dialog>
 

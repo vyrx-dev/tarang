@@ -1,94 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 128" role="img" aria-label="Tarang">
-  <defs>
-    <linearGradient id="sakura" gradientUnits="userSpaceOnUse" x1="87" y1="26" x2="561" y2="102">
-      <stop offset="0" stop-color="#f39cb9"/>
-      <stop offset="0.46" stop-color="#e5638f"/>
-      <stop offset="1" stop-color="#bf3564"/>
-    </linearGradient>
-    <linearGradient id="sakura-echo" gradientUnits="userSpaceOnUse" x1="87" y1="26" x2="561" y2="26">
-      <stop offset="0" stop-color="#f7b7cd"/>
-      <stop offset="0.55" stop-color="#ec7ea3"/>
-      <stop offset="1" stop-color="#cf4976"/>
-    </linearGradient>
-    <g id="w">
-      <rect x="85.9" y="25.6" width="61.6" height="8.4" rx="2.0"/>
-      <rect x="109.8" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="110.7" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="110.3" y="59.8" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="108.8" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="107.3" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="107.0" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="185.1" y="25.6" width="26.2" height="8.4" rx="2.0"/>
-      <rect x="179.9" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="202.7" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="175.1" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="209.3" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="170.1" y="59.8" width="60.4" height="8.4" rx="2.0"/>
-      <rect x="166.9" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="213.7" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="165.5" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="212.2" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="165.1" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="211.8" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="249.0" y="25.6" width="50.7" height="8.4" rx="2.0"/>
-      <rect x="250.6" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="292.2" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="251.5" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="293.1" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="251.0" y="59.8" width="51.9" height="8.4" rx="2.0"/>
-      <rect x="249.6" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="277.5" y="71.2" width="18.2" height="8.4" rx="2.0"/>
-      <rect x="248.1" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="284.0" y="82.6" width="18.2" height="8.4" rx="2.0"/>
-      <rect x="247.8" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="291.6" y="94.0" width="18.8" height="8.4" rx="2.0"/>
-      <rect x="349.3" y="25.6" width="26.2" height="8.4" rx="2.0"/>
-      <rect x="344.1" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="366.9" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="339.3" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="373.5" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="334.3" y="59.8" width="60.4" height="8.4" rx="2.0"/>
-      <rect x="331.1" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="377.8" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="329.6" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="376.4" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="329.3" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="376.0" y="94.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="413.1" y="25.6" width="21.7" height="8.4" rx="2.0"/>
-      <rect x="461.6" y="25.6" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="414.7" y="37.0" width="29.1" height="8.4" rx="2.0"/>
-      <rect x="463.2" y="37.0" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="415.7" y="48.4" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="436.7" y="48.4" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="464.1" y="48.4" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="415.2" y="59.8" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="442.6" y="59.8" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="463.7" y="59.8" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="413.7" y="71.2" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="447.9" y="71.2" width="30.8" height="8.4" rx="2.0"/>
-      <rect x="412.3" y="82.6" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="453.3" y="82.6" width="23.9" height="8.4" rx="2.0"/>
-      <rect x="411.9" y="94.0" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="460.4" y="94.0" width="16.5" height="8.4" rx="2.0"/>
-      <rect x="507.7" y="25.6" width="48.5" height="8.4" rx="2.0"/>
-      <rect x="500.2" y="37.0" width="18.8" height="8.4" rx="2.0"/>
-      <rect x="543.6" y="37.0" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="499.4" y="48.4" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="499.0" y="59.8" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="530.3" y="59.8" width="32.5" height="8.4" rx="2.0"/>
-      <rect x="497.5" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="544.3" y="71.2" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="497.8" y="82.6" width="18.8" height="8.4" rx="2.0"/>
-      <rect x="542.8" y="82.6" width="17.1" height="8.4" rx="2.0"/>
-      <rect x="506.5" y="94.0" width="48.5" height="8.4" rx="2.0"/>
-    </g>
-  </defs>
-  <use href="#w" x="-9.5" y="0" fill="url(#sakura-echo)" opacity="0.16"/>
-  <use href="#w" x="-4.8" y="0" fill="url(#sakura-echo)" opacity="0.34"/>
-  <use href="#w" fill="url(#sakura)"/>
-  <rect x="59.6" y="25.6" width="14" height="8.4" rx="2.0" fill="#f4a5bf" opacity="0.55"/>
-  <rect x="68.6" y="48.4" width="9" height="8.4" rx="2.0" fill="#ef8dad" opacity="0.42"/>
-  <rect x="62.6" y="71.2" width="12" height="8.4" rx="2.0" fill="#f4a5bf" opacity="0.34"/>
-  <rect x="574.4" y="37.0" width="11" height="8.4" rx="2.0" fill="#dc5583" opacity="0.58"/>
-  <rect x="579.4" y="82.6" width="8" height="8.4" rx="2.0" fill="#c63d6c" opacity="0.44"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-18 -6 340 68" role="img" aria-label="Tarang" fill="currentColor">
+  <style>
+    svg { color: #111113; --accent: #ae2856; }
+    @media (prefers-color-scheme: dark) {
+      svg { color: #ececee; --accent: #f082a8; }
+    }
+  </style>
+  <path fill="var(--accent)" d="M0 31h7v-7h7v-7h7v-7h14v7h7v7h7v7H35v-7h-7v-7h-7v7h-7v7H7v7H0Z"/>
+  <path d="M64 7h30v6h-30zM64 13h30v6h-30zM76 19h6v6h-6zM76 25h6v6h-6zM76 31h6v6h-6zM76 37h6v6h-6zM76 43h6v6h-6z"/>
+  <path d="M112 7h18v6h-18zM106 13h12v6h-12zM124 13h12v6h-12zM106 19h6v6h-6zM130 19h6v6h-6zM106 25h30v6h-30zM106 31h30v6h-30zM106 37h6v6h-6zM130 37h6v6h-6zM106 43h6v6h-6zM130 43h6v6h-6z"/>
+  <path d="M148 7h24v6h-24zM148 13h12v6h-12zM166 13h12v6h-12zM148 19h6v6h-6zM172 19h6v6h-6zM148 25h24v6h-24zM148 31h18v6h-18zM148 37h6v6h-6zM166 37h6v6h-6zM148 43h6v6h-6zM172 43h6v6h-6z"/>
+  <path d="M196 7h18v6h-18zM190 13h12v6h-12zM208 13h12v6h-12zM190 19h6v6h-6zM214 19h6v6h-6zM190 25h30v6h-30zM190 31h30v6h-30zM190 37h6v6h-6zM214 37h6v6h-6zM190 43h6v6h-6zM214 43h6v6h-6z"/>
+  <path d="M232 7h6v6h-6zM256 7h6v6h-6zM232 13h12v6h-12zM256 13h6v6h-6zM232 19h18v6h-18zM256 19h6v6h-6zM232 25h6v6h-6zM244 25h6v6h-6zM256 25h6v6h-6zM232 31h6v6h-6zM244 31h18v6h-18zM232 37h6v6h-6zM250 37h12v6h-12zM232 43h6v6h-6zM256 43h6v6h-6z"/>
+  <path d="M280 7h24v6h-24zM274 13h12v6h-12zM274 19h6v6h-6zM274 25h6v6h-6zM286 25h18v6h-18zM274 31h6v6h-6zM298 31h6v6h-6zM274 37h12v6h-12zM298 37h6v6h-6zM280 43h24v6h-24z"/>
 </svg>

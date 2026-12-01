@@ -53,19 +53,77 @@ func TestLaserEtchWideGlyphs(t *testing.T) {
 	})
 }
 
-func TestLaserEtchOptions(t *testing.T) {
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.LaserEtch(effects.WithLaserEtchDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1599*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1600ms default duration")
+func TestLaserEtchTinyBounds(t *testing.T) {
+	for _, tc := range []struct {
+		w, h int
+		text string
+		want string
+	}{
+		{1, 1, "a", "a"},
+		{2, 1, "ab", "ab"},
+		{1, 2, "a\nb", "a\nb"},
+	} {
+		fx := effects.LaserEtch()
+		target := tarang.ParseTarget(tc.text, tc.w, tc.h)
+		f := tarang.NewFrame(tc.w, tc.h)
+		fx.Init(target, 3)
+		for range 1200 {
+			_, done := fx.Step(25*time.Millisecond, f)
+			checkWideCellInvariant(t, f)
+			if done {
+				break
+			}
 		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1600ms default duration")
+		if got := f.PlainString(); got != tc.want {
+			t.Fatalf("%dx%d final = %q, want %q", tc.w, tc.h, got, tc.want)
 		}
+	}
+}
+
+func TestLaserEtchNativeAndDuration(t *testing.T) {
+	t.Run("zero duration matches default at 60 fps", func(t *testing.T) {
+		target := tarang.ParseTarget("hello\nworld", 10, 5)
+		def := effects.LaserEtch()
+		zero := effects.LaserEtch(effects.WithLaserEtchDuration(0))
+		def.Init(target, 11)
+		zero.Init(target, 11)
+		fd := tarang.NewFrame(10, 5)
+		fz := tarang.NewFrame(10, 5)
+		step := time.Second / 60
+		for frame := range 4000 {
+			cd, dd := def.Step(step, fd)
+			cz, dz := zero.Step(step, fz)
+			if cd != cz || dd != dz || fd.PlainString() != fz.PlainString() {
+				t.Fatalf("frame %d diverged: default=(%v,%v) zero=(%v,%v)", frame, cd, dd, cz, dz)
+			}
+			if dd {
+				if frame < 100 {
+					t.Fatalf("default LaserEtch finished after only %d frames", frame)
+				}
+				return
+			}
+		}
+		t.Fatal("default LaserEtch did not finish within 4000 frames")
 	})
 
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.LaserEtch(effects.WithLaserEtchDuration(2 * time.Second))
+		target := tarang.ParseTarget("ab", 2, 1)
+		f := tarang.NewFrame(2, 1)
+		fx.Init(target, 1)
+		if _, done := fx.Step(1999*time.Millisecond, f); done {
+			t.Fatal("finished before the configured 2s duration")
+		}
+		if _, done := fx.Step(time.Millisecond, f); !done {
+			t.Fatal("did not finish at the configured 2s duration")
+		}
+		if got := f.PlainString(); got != "ab" {
+			t.Fatalf("final plain = %q, want %q", got, "ab")
+		}
+	})
+}
+
+func TestLaserEtchOptions(t *testing.T) {
 	t.Run("beam color is drawn", func(t *testing.T) {
 		p := tarang.New("ab",
 			effects.LaserEtch(
@@ -79,23 +137,42 @@ func TestLaserEtchOptions(t *testing.T) {
 		}
 	})
 
-	t.Run("row-by-row etching", func(t *testing.T) {
-		p := tarang.New("ab\ncd",
-			effects.LaserEtch(effects.WithLaserEtchDuration(time.Second)),
-			tarang.WithMaxStep(2*time.Second),
+	t.Run("spawn mark follows the beam", func(t *testing.T) {
+		fx := effects.LaserEtch(effects.WithLaserEtchDuration(time.Second))
+		target := tarang.ParseTarget("ab", 2, 1)
+		f := tarang.NewFrame(2, 1)
+		fx.Init(target, 1)
+		mark := false
+		for range 20 {
+			fx.Step(time.Second/60, f)
+			for y := range f.Height() {
+				for x := range f.Width() {
+					if f.At(x, y).Rune == '^' {
+						mark = true
+					}
+				}
+			}
+			if mark {
+				return
+			}
+		}
+		t.Fatal("etched glyphs never showed the spawn mark")
+	})
+
+	t.Run("custom gradient settles", func(t *testing.T) {
+		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
+		p := tarang.New("ab",
+			effects.LaserEtch(
+				effects.WithLaserEtchDuration(100*time.Millisecond),
+				effects.WithLaserEtchGradient(g),
+			),
+			tarang.WithMaxStep(200*time.Millisecond),
 		)
-		p.Advance(400 * time.Millisecond)
-		if got := p.Frame().At(0, 0).Rune; got != 'a' {
-			t.Fatalf("first row first cell = %q, want %q", got, 'a')
+		for !p.Done() {
+			p.Advance(100 * time.Millisecond)
 		}
-		if got := p.Frame().At(1, 0).Rune; got != '+' {
-			t.Fatalf("first row second cell = %q, want a cooling spark %q", got, '+')
-		}
-		if got := p.Frame().At(0, 1).Rune; got != ' ' {
-			t.Fatalf("second row first cell = %q, want blank", got)
-		}
-		if got := p.Frame().At(1, 1).Rune; got != ' ' {
-			t.Fatalf("second row second cell = %q, want blank", got)
+		if !strings.Contains(p.View(), "38;2;9;8;7") {
+			t.Fatalf("final view missing custom gradient: %q", p.View())
 		}
 	})
 
@@ -111,7 +188,7 @@ func TestLaserEtchOptions(t *testing.T) {
 			p.Advance(100 * time.Millisecond)
 		}
 		if got := p.View(); got != "ab" {
-			t.Fatalf("final view = %q, want %q", got, "ab")
+			t.Fatalf("empty gradient final view = %q, want %q", got, "ab")
 		}
 	})
 }

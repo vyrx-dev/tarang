@@ -81,7 +81,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sends 0/1 bit streams along Manhattan paths into each glyph",
 		Snippet:  "tarang.New(text, effects.BinaryPath())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#00d500", "#007500", "#45bf55", "#95ed87"},
 	},
 	"blackhole": {
@@ -189,7 +189,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Etches glyphs row by row with a laser beam",
 		Snippet:  "tarang.New(text, effects.LaserEtch())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ffffff", "#376cff", "#ffe680", "#ff7b00"},
 	},
 	"matrix": {
@@ -225,7 +225,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Scrolls shuffled rows upward before settling the real rows",
 		Snippet:  "tarang.New(text, effects.Overflow())",
 		Duration: 1500 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#f2ebc0", "#8dbfb3", "#8a008a", "#00d1ff"},
 	},
 	"pour": {

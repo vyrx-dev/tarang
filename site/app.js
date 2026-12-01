@@ -251,7 +251,7 @@
     }
   }
 
-  // ── Asciinema Player Helpers ────────────────────────────────────────────
+  // ── Canvas Player Helpers ───────────────────────────────────────────────
 
   function safePause(player) {
     if (!player) return;
@@ -282,24 +282,17 @@
   }
 
   function createPlayer(container, effect, opts) {
-    if (typeof window.AsciinemaPlayer === "undefined") {
+    if (!window.TarangPlayer || typeof window.TarangPlayer.create !== "function") {
       container.innerHTML = '<div class="terminal-skeleton">Player unavailable</div>';
       return null;
     }
     container.replaceChildren();
-    const posterAt = skipAutoPlay && effect.durationMs
-      ? `npt:${(effect.durationMs / 1000).toFixed(2)}`
-      : undefined;
-    return window.AsciinemaPlayer.create(effect.cast, container, {
-      theme: "tarang",
+    return window.TarangPlayer.create(container, effect.cast, {
       cols: effect.width || 72,
       rows: effect.height || 18,
-      fit: "width",
       loop: true,
-      preload: true,
-      controls: false,
       autoPlay: !skipAutoPlay,
-      ...(posterAt ? { poster: posterAt } : {}),
+      posterFinal: skipAutoPlay,
       ...opts,
     });
   }

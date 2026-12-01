@@ -516,19 +516,28 @@ kbd {
   display: none;
 }
 
+/* 72 columns x 18 rows at 1.92 cell height equals a 25 / 12 canvas. */
 .card-screen {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 16 / 9;
-  padding: 12px 14px;
+  aspect-ratio: 25 / 12;
+  padding: 0;
   background: var(--term-bg);
   overflow: hidden;
 }
 
 .card-player {
   width: 100%;
+  line-height: 0;
+}
+
+.term-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--term-bg);
 }
 
 .card-zoom {
@@ -629,25 +638,6 @@ kbd {
 
 .terminal-skeleton code {
   color: var(--term-fg);
-}
-
-/* Match asciinema-player cleanly to the card surface. */
-.asciinema-player-theme-tarang {
-  --term-color-foreground: var(--term-fg);
-  --term-color-background: var(--term-bg);
-}
-
-.fx-card .ap-wrapper,
-.fx-card .ap-player,
-.zoom-frame .ap-wrapper,
-.zoom-frame .ap-player {
-  background: var(--term-bg) !important;
-  border-radius: 0 !important;
-}
-
-.fx-card .ap-terminal,
-.zoom-frame .ap-terminal {
-  font-family: var(--font-mono) !important;
 }
 
 .empty-state {
@@ -758,8 +748,8 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 16 / 9;
-  padding: 20px 24px;
+  aspect-ratio: 25 / 12;
+  padding: 0;
   background: var(--term-bg);
 }
 

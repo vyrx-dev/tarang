@@ -1046,6 +1046,10 @@
       wrap.append(table);
     });
 
+    if (window.TarangHighlight) {
+      window.TarangHighlight.highlightAll(root);
+    }
+
     root.querySelectorAll("pre").forEach((pre) => {
       const code = pre.querySelector("code");
       if (!code) return;

@@ -19,6 +19,14 @@
 
   --accent: #f082a8;
   --accent-soft: rgba(240, 130, 168, 0.11);
+
+  --tok-comment: #787884;
+  --tok-keyword: #f082a8;
+  --tok-string: #86d9a8;
+  --tok-number: #f2b974;
+  --tok-func: #7dc4f8;
+  --tok-type: #c4a7f7;
+  --tok-punct: #8e8e9a;
   --term-border: rgba(255, 255, 255, 0.08);
   --backdrop: rgba(0, 0, 0, 0.76);
 }
@@ -41,6 +49,14 @@
 
   --accent: #ae2856;
   --accent-soft: rgba(174, 40, 86, 0.08);
+
+  --tok-comment: #6b6b76;
+  --tok-keyword: #b83264;
+  --tok-string: #176d44;
+  --tok-number: #9e5308;
+  --tok-func: #1759a8;
+  --tok-type: #6938a8;
+  --tok-punct: #63636e;
   --term-border: rgba(0, 0, 0, 0.1);
   --backdrop: rgba(17, 17, 19, 0.52);
 }
@@ -1167,6 +1183,38 @@ kbd {
   font-size: 13px;
   background: none;
   overflow-wrap: normal;
+  tab-size: 4;
+  font-variant-ligatures: none;
+}
+
+/* Syntax tokens for highlighted documentation code blocks (#docs-content .prose). */
+.prose pre code .tok-comment {
+  color: var(--tok-comment);
+  font-style: italic;
+}
+
+.prose pre code .tok-keyword {
+  color: var(--tok-keyword);
+}
+
+.prose pre code .tok-string {
+  color: var(--tok-string);
+}
+
+.prose pre code .tok-number {
+  color: var(--tok-number);
+}
+
+.prose pre code .tok-func {
+  color: var(--tok-func);
+}
+
+.prose pre code .tok-type {
+  color: var(--tok-type);
+}
+
+.prose pre code .tok-punct {
+  color: var(--tok-punct);
 }
 
 .code-copy {

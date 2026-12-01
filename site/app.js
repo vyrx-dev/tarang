@@ -175,6 +175,7 @@
   const docsArticle = viewDocs.querySelector(".docs-article");
   const docsNav = document.getElementById("docs-nav");
   const docsContent = document.getElementById("docs-content");
+  const docsHero = document.getElementById("docs-hero");
   const docsPager = document.getElementById("docs-pager");
   const docsToc = document.getElementById("docs-toc");
   const docsTocList = document.getElementById("docs-toc-list");
@@ -1072,6 +1073,7 @@
   async function loadDoc(slug, targetHeading) {
     const page = DOC_PAGES.find((p) => p.slug === slug) || DOC_PAGES[0];
     state.docSlug = page.slug;
+    if (docsHero) docsHero.hidden = page.slug !== "overview";
     document.title = `${page.title} | Tarang`;
     renderDocsNav();
     renderDocsPager(page.slug);

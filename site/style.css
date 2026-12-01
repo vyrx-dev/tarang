@@ -60,7 +60,7 @@
   --radius-lg: 12px;
   --radius-md: 10px;
   --radius-sm: 6px;
-  --container: 1320px;
+  --container: 1360px;
   --docs-container: 1380px;
 }
 
@@ -301,7 +301,7 @@ kbd {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 64px 0 48px;
+  padding: 40px 0 32px;
 }
 
 .hero-title {
@@ -490,12 +490,8 @@ kbd {
 
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.card-grid.is-two-col {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
 }
 
 .fx-card {
@@ -516,13 +512,13 @@ kbd {
   display: none;
 }
 
-/* 72 columns x 18 rows at 1.92 cell height equals a 25 / 12 canvas. */
+/* 76 columns x 24 rows at 1.92 cell height equals a 76 / 46.08 canvas. */
 .card-screen {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 25 / 12;
+  aspect-ratio: 76 / 46.08;
   padding: 0;
   background: var(--term-bg);
   overflow: hidden;
@@ -722,7 +718,7 @@ kbd {
 /* ── Zoom Lightbox Dialog ───────────────────────────────────────────────── */
 
 .zoom-dialog {
-  width: min(980px, calc(100vw - 32px));
+  width: min(1040px, calc(100vw - 32px), calc((100vh - 110px) * 1.649));
   max-width: none;
   padding: 0;
   background: transparent;
@@ -748,7 +744,7 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: center;
-  aspect-ratio: 25 / 12;
+  aspect-ratio: 76 / 46.08;
   padding: 0;
   background: var(--term-bg);
 }
@@ -1402,15 +1398,16 @@ kbd {
   }
 }
 
-@media (max-width: 1040px) {
+@media (max-width: 900px) {
   .card-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: 1fr;
+    gap: 20px;
   }
 }
 
 @media (max-width: 880px) {
   .hero {
-    padding: 48px 0 36px;
+    padding: 40px 0 32px;
   }
 
   .docs-layout {
@@ -1454,11 +1451,6 @@ kbd {
 @media (max-width: 680px) {
   .container {
     padding: 0 16px;
-  }
-
-  .card-grid,
-  .card-grid.is-two-col {
-    grid-template-columns: 1fr;
   }
 
   .docs-pager {

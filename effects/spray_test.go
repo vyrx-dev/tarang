@@ -6,175 +6,258 @@ import (
 	"time"
 
 	"github.com/vyrx-dev/tarang"
+	"github.com/vyrx-dev/tarang/ease"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func sprayDrive(t *testing.T, p *tarang.Player) {
-	t.Helper()
-	for range 400 {
-		if p.Done() {
-			return
-		}
-		p.Advance(20 * time.Millisecond)
+func TestSprayNativeFrames(t *testing.T) {
+	// One glyph is released per tick, then its eight-color scene plays for 160
+	// ticks: four characters release on ticks 1-4 and finish on frame 163.
+	if got := countNativeTicks(t, "amit", effects.Spray()); got != 163 {
+		t.Fatalf("native Spray ticks = %d, want 163", got)
 	}
-	t.Fatal("Spray did not finish")
 }
 
-func TestSprayFinalFrame(t *testing.T) {
+func TestSprayNativeDurationDefault(t *testing.T) {
+	mk := func(opts ...effects.SprayOption) *tarang.Player {
+		return tarang.New("amit", effects.Spray(opts...),
+			tarang.WithSeed(3),
+			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithMaxStep(time.Second),
+		)
+	}
+	native := mk()
+	zero := mk(effects.WithSprayDuration(0))
+	negative := mk(effects.WithSprayDuration(-time.Second))
+	for tick := 1; tick <= 60; tick++ {
+		if got, want := zero.View(), native.View(); got != want {
+			t.Fatalf("tick %d: WithSprayDuration(0) view = %q, want %q", tick, got, want)
+		}
+		if got, want := negative.View(), native.View(); got != want {
+			t.Fatalf("tick %d: negative duration view = %q, want %q", tick, got, want)
+		}
+		native.Advance(effectTick)
+		zero.Advance(effectTick)
+		negative.Advance(effectTick)
+	}
+}
+
+func TestSprayDurationScaling(t *testing.T) {
+	const d = 700 * time.Millisecond
 	p := tarang.New("amit",
-		effects.Spray(effects.WithSprayDuration(300*time.Millisecond)),
-		tarang.WithSeed(7),
+		effects.Spray(effects.WithSprayDuration(d)),
+		tarang.WithSeed(4),
 		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
 	)
-	sprayDrive(t, p)
-	if got := p.View(); got != "amit" {
-		t.Fatalf("final view = %q, want %q", got, "amit")
+	p.Advance(d - time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	batchACheckFinal(t, p, "amit")
+}
+
+func TestSprayDeterminismAndReset(t *testing.T) {
+	newFX := func() tarang.Effect {
+		return effects.Spray(effects.WithSprayDuration(600 * time.Millisecond))
+	}
+	batchACheckDeterminism(t, newFX)
+	batchACheckReset(t, newFX)
+
+	first := tarang.New("abcdefghij", effects.Spray(effects.WithSprayDuration(600*time.Millisecond)),
+		tarang.WithSeed(9), tarang.WithSize(20, 8), tarang.WithColorProfile(tarang.ProfileNone))
+	second := tarang.New("abcdefghij", effects.Spray(effects.WithSprayDuration(600*time.Millisecond)),
+		tarang.WithSeed(10), tarang.WithSize(20, 8), tarang.WithColorProfile(tarang.ProfileNone))
+	if first.View() == second.View() {
+		t.Fatal("different seeds produced the same spray start")
 	}
 }
 
 func TestSprayEmptyText(t *testing.T) {
-	fx := effects.Spray()
-	f := tarang.NewFrame(0, 0)
-	fx.Init(tarang.ParseTarget("", 0, 0), 1)
-	if ch, dn := fx.Step(0, f); !ch || !dn {
-		t.Fatalf("first step = (%v,%v), want (true,true)", ch, dn)
-	}
-	if ch, dn := fx.Step(0, f); ch || !dn {
-		t.Fatalf("post-done step = (%v,%v), want (false,true)", ch, dn)
-	}
-}
-
-func TestSprayDeterminism(t *testing.T) {
-	run := func(seed uint64) (mid, end string) {
-		p := tarang.New("amit",
-			effects.Spray(effects.WithSprayDuration(600*time.Millisecond)),
-			tarang.WithSeed(seed),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		for range 6 {
-			p.Advance(30 * time.Millisecond)
-		}
-		mid = p.View()
-		sprayDrive(t, p)
-		return mid, p.View()
-	}
-	mid1, end1 := run(42)
-	mid2, end2 := run(42)
-	if mid1 != mid2 || end1 != "amit" || end2 != "amit" {
-		t.Fatalf("determinism failed: (%q,%q) vs (%q,%q)", mid1, end1, mid2, end2)
-	}
-
-	p := tarang.New("amit",
-		effects.Spray(effects.WithSprayDuration(600*time.Millisecond)),
-		tarang.WithSeed(42),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
-	p.Advance(90 * time.Millisecond)
-	want := p.View()
-	p.Reset()
-	p.Advance(90 * time.Millisecond)
-	if got := p.View(); got != want {
-		t.Fatalf("view after Reset = %q, want %q", got, want)
-	}
+	batchACheckEmpty(t, effects.Spray())
 }
 
 func TestSprayWideGlyphs(t *testing.T) {
-	text := "你a👨‍👩‍👧‍👦b"
-	p := tarang.New(text,
-		effects.Spray(effects.WithSprayDuration(400*time.Millisecond)),
-		tarang.WithSize(20, 4),
-		tarang.WithSeed(3),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
-	for range 20 {
-		if p.Done() {
-			break
+	batchACheckWide(t, func() tarang.Effect {
+		return effects.Spray(effects.WithSprayDuration(400 * time.Millisecond))
+	})
+}
+
+func TestSprayTinyBounds(t *testing.T) {
+	for _, size := range [][2]int{{1, 1}, {2, 1}} {
+		p := driveFinite(t, "你好a",
+			effects.Spray(effects.WithSprayDuration(300*time.Millisecond)),
+			tarang.WithSize(size[0], size[1]),
+		)
+		want := tarang.New("你好a", nil, tarang.WithSize(size[0], size[1])).Frame().PlainString()
+		if got := p.Frame().PlainString(); got != want {
+			t.Fatalf("%dx%d final plain = %q, want %q", size[0], size[1], got, want)
 		}
-		p.Advance(20 * time.Millisecond)
-		checkParticleWide(t, p.Frame())
-	}
-	sprayDrive(t, p)
-	checkParticleWide(t, p.Frame())
-	want := tarang.New(text, nil, tarang.WithSize(20, 4)).Frame().PlainString()
-	if got := p.Frame().PlainString(); got != want {
-		t.Fatalf("final plain = %q, want %q", got, want)
+		checkWideCellInvariant(t, p.Frame())
 	}
 }
 
 func TestSprayOptions(t *testing.T) {
-	newPlayer := func(dir effects.Direction) *tarang.Player {
-		return tarang.New("amit",
-			effects.Spray(
-				effects.WithSprayDuration(800*time.Millisecond),
-				effects.WithSprayDirection(dir),
-			),
-			tarang.WithSeed(11),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-	}
+	t.Run("default nozzle is the right edge", func(t *testing.T) {
+		mk := func(explicit bool) *tarang.Player {
+			opts := []effects.SprayOption{effects.WithSprayDuration(400 * time.Millisecond)}
+			if explicit {
+				opts = append(opts, effects.WithSprayDirection(effects.RightToLeft))
+			}
+			return tarang.New("amit", effects.Spray(opts...),
+				tarang.WithSeed(5), tarang.WithSize(10, 4), tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second))
+		}
+		def := mk(false)
+		right := mk(true)
+		for tick := 1; tick <= 30; tick++ {
+			if got, want := right.View(), def.View(); got != want {
+				t.Fatalf("tick %d: explicit RightToLeft view = %q, want default %q", tick, got, want)
+			}
+			def.Advance(effectTick)
+			right.Advance(effectTick)
+		}
+	})
 
-	t.Run("direction moves the nozzle", func(t *testing.T) {
-		left := newPlayer(effects.LeftToRight)
-		top := newPlayer(effects.TopToBottom)
-		left.Advance(250 * time.Millisecond)
-		top.Advance(250 * time.Millisecond)
-		if left.View() == top.View() {
-			t.Fatal("left and top spray nozzles rendered identical frames")
+	t.Run("directions move the nozzle", func(t *testing.T) {
+		mid := make(map[string]bool)
+		for _, dir := range []effects.Direction{
+			effects.LeftToRight,
+			effects.RightToLeft,
+			effects.TopToBottom,
+			effects.BottomToTop,
+			effects.Diagonal,
+		} {
+			p := tarang.New("ab\ncd", effects.Spray(
+				effects.WithSprayDirection(dir),
+				effects.WithSprayGradient(tarang.Gradient{}),
+			), tarang.WithSeed(2), tarang.WithSize(12, 5), tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second))
+			p.Advance(effectTick)
+			p.Advance(effectTick)
+			mid[p.View()] = true
+
+			done := driveFinite(t, "ab\ncd", effects.Spray(
+				effects.WithSprayDuration(300*time.Millisecond),
+				effects.WithSprayDirection(dir),
+			), tarang.WithSeed(2), tarang.WithSize(12, 5))
+			want := tarang.New("ab\ncd", nil, tarang.WithSize(12, 5)).Frame().PlainString()
+			if got := done.Frame().PlainString(); got != want {
+				t.Fatalf("direction %d final plain = %q, want %q", dir, got, want)
+			}
+		}
+		if len(mid) < 2 {
+			t.Fatalf("all spray directions rendered identical frames: %v", mid)
 		}
 	})
 
 	t.Run("nil ease keeps the default", func(t *testing.T) {
-		p := tarang.New("amit",
-			effects.Spray(
-				effects.WithSprayDuration(150*time.Millisecond),
-				effects.WithSprayEase(nil),
-			),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		sprayDrive(t, p)
-		if got := p.View(); got != "amit" {
-			t.Fatalf("final view = %q, want %q", got, "amit")
+		mk := func(opts ...effects.SprayOption) *tarang.Player {
+			return tarang.New("ab\ncd", effects.Spray(opts...),
+				tarang.WithSeed(6), tarang.WithSize(12, 5), tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second))
+		}
+		nilEase := mk(effects.WithSprayDuration(400*time.Millisecond), effects.WithSprayEase(nil),
+			effects.WithSprayGradient(tarang.Gradient{}))
+		def := mk(effects.WithSprayDuration(400*time.Millisecond), effects.WithSprayGradient(tarang.Gradient{}))
+		for tick := 1; tick <= 40; tick++ {
+			if got, want := nilEase.View(), def.View(); got != want {
+				t.Fatalf("tick %d: nil ease view = %q, want %q", tick, got, want)
+			}
+			nilEase.Advance(effectTick)
+			def.Advance(effectTick)
 		}
 	})
 
-	t.Run("duration", func(t *testing.T) {
-		p := tarang.New("a",
-			effects.Spray(effects.WithSprayDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		p.Advance(99 * time.Millisecond)
-		if p.Done() {
-			t.Fatal("finished before the configured duration")
+	t.Run("custom ease changes the flight", func(t *testing.T) {
+		mk := func(fn ease.Func) *tarang.Player {
+			return tarang.New("ab\ncd", effects.Spray(
+				effects.WithSprayDuration(400*time.Millisecond),
+				effects.WithSprayGradient(tarang.Gradient{}),
+				effects.WithSprayEase(fn),
+			), tarang.WithSeed(6), tarang.WithSize(12, 5), tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second))
 		}
-		p.Advance(time.Millisecond)
-		if !p.Done() {
-			t.Fatal("did not finish at the configured duration")
+		linear := mk(ease.Linear)
+		def := mk(nil)
+		differ := false
+		for range 25 {
+			linear.Advance(effectTick)
+			def.Advance(effectTick)
+			if linear.View() != def.View() {
+				differ = true
+			}
+		}
+		if !differ {
+			t.Fatal("linear and quadratic easing rendered identical flight frames")
 		}
 	})
 
-	t.Run("empty gradient stays unstyled", func(t *testing.T) {
+	t.Run("empty gradient is unstyled", func(t *testing.T) {
 		p := tarang.New("amit",
 			effects.Spray(
 				effects.WithSprayDuration(400*time.Millisecond),
 				effects.WithSprayGradient(tarang.Gradient{}),
 			),
 			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second),
 		)
-		for range 50 {
-			if p.Done() {
-				break
-			}
-			p.Advance(10 * time.Millisecond)
+		for range 30 {
 			if strings.Contains(p.View(), "\x1b") {
 				t.Fatalf("empty gradient produced ANSI: %q", p.View())
 			}
+			p.Advance(20 * time.Millisecond)
+		}
+	})
+
+	t.Run("custom gradient paints rows", func(t *testing.T) {
+		p := tarang.New("a\nb",
+			effects.Spray(
+				effects.WithSprayDuration(300*time.Millisecond),
+				effects.WithSprayGradient(tarang.NewGradient(
+					tarang.MustHex("#ff0000"),
+					tarang.MustHex("#0000ff"),
+				)),
+			),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second),
+		)
+		for !p.Done() {
+			p.Advance(50 * time.Millisecond)
+		}
+		top := p.Frame().At(0, 0).Style.FG
+		bottom := p.Frame().At(0, 1).Style.FG
+		if top.B <= top.R {
+			t.Fatalf("top row final FG = %+v, want blue-dominant", top)
+		}
+		if bottom.R <= bottom.B {
+			t.Fatalf("bottom row final FG = %+v, want red-dominant", bottom)
 		}
 	})
 }
 
+func TestSprayZeroAlloc(t *testing.T) {
+	text := benchGrid(80, 24)
+	p := tarang.New(text, effects.Spray(), tarang.WithSize(80, 24))
+	buf := make([]byte, 0, 1<<20)
+	allocs := testing.AllocsPerRun(20, func() {
+		p.Reset()
+		p.Advance(33 * time.Millisecond)
+		buf = p.AppendANSI(buf[:0])
+	})
+	if allocs != 0 {
+		t.Fatalf("Spray allocs/op = %v, want 0", allocs)
+	}
+}
+
 func BenchmarkSpray80x24(b *testing.B) {
-	line := strings.Repeat("x", 80)
-	text := strings.Repeat(line+"\n", 23) + line
+	text := benchGrid(80, 24)
 	p := tarang.New(text, effects.Spray(), tarang.WithSize(80, 24))
 	buf := make([]byte, 0, 1<<20)
 

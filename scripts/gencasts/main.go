@@ -25,15 +25,16 @@ import (
 )
 
 const (
-	castWidth  = 72
-	castHeight = 18
+	castWidth  = 76
+	castHeight = 24
 	// maxFrames guards against effects that never report done. At 60fps this
 	// is a full minute, which is comfortably longer than any built-in effect.
 	maxFrames = 3600
 )
 
 // sampleText is the shared banner used by every preview. It mixes block art
-// with plain sentences so each effect shows how it treats both.
+// with multiple prose and code lines so each effect demonstrates its motion,
+// gradients, and choreography clearly at card size.
 const sampleText = ` ████████╗ █████╗ ██████╗  █████╗ ███╗   ██╗ ██████╗
  ╚══██╔══╝██╔══██╗██╔══██╗██╔══██╗████╗  ██║██╔════╝
     ██║   ███████║██████╔╝███████║██╔██╗ ██║██║  ███╗
@@ -41,8 +42,12 @@ const sampleText = ` ████████╗ █████╗ ████
     ██║   ██║  ██║██║  ██║██║  ██║██║ ╚████║╚██████╔╝
     ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝
 
- Terminal text animations for Go.
- Your loop owns the clock; Tarang renders every frame.`
+ Terminal text animations for Go. Zero allocations.
+ Your loop owns the clock; Tarang renders every frame.
+
+ tarang.New(text, effects.Beams(), tarang.FromEnv())
+ 38 effects · 60 FPS · ANSI truecolor · Bubble Tea v2
+ Deterministic seeds, wide Unicode, graceful NO_COLOR.`
 
 // catalog describes an effect's published metadata and default runtime.
 type catalogEntry struct {
@@ -229,7 +234,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Slides glyphs in from outside the canvas in a serpentine sweep",
 		Snippet:  "tarang.New(text, effects.Pour())",
 		Duration: 1400 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ffffff", "#8a008a", "#00d1ff"},
 	},
 	"print": {
@@ -274,7 +279,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Starts glyphs at seeded random cells and converges them home",
 		Snippet:  "tarang.New(text, effects.Scattered())",
 		Duration: 1300 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ff9048", "#ab9dff", "#bdffea"},
 	},
 	"slice": {
@@ -319,7 +324,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Fires glyphs from a single edge nozzle along curved arcs",
 		Snippet:  "tarang.New(text, effects.Spray())",
 		Duration: 1300 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"swarm": {

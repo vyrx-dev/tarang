@@ -72,8 +72,8 @@
       throw new Error("Invalid cast header");
     }
 
-    var cols = header.width || fallbackCols || 72;
-    var rows = header.height || fallbackRows || 18;
+    var cols = header.width || fallbackCols || 76;
+    var rows = header.height || fallbackRows || 24;
     if (!(cols > 0) || !(rows > 0)) throw new Error("Invalid cast size");
 
     var colors = [null];
@@ -356,8 +356,8 @@
     this.castUrl = castUrl;
     this.opts = Object.assign(
       {
-        cols: 72,
-        rows: 18,
+        cols: 76,
+        rows: 24,
         loop: true,
         autoPlay: true,
         posterFinal: false,
@@ -366,8 +366,8 @@
       opts || {}
     );
 
-    this.cols = this.opts.cols > 0 ? this.opts.cols : 72;
-    this.rows = this.opts.rows > 0 ? this.opts.rows : 18;
+    this.cols = this.opts.cols > 0 ? this.opts.cols : 76;
+    this.rows = this.opts.rows > 0 ? this.opts.rows : 24;
 
     this.canvas = document.createElement("canvas");
     this.canvas.className = "term-canvas";
@@ -487,17 +487,23 @@
     if (!(width > 0)) return;
 
     this.cssWidth = width;
-    this.cellW = width / this.cols;
-    this.cellH = this.cellW * 1.92;
-    this.cssHeight = this.cellH * this.rows;
+    this.cssHeight = (width / this.cols) * 1.92 * this.rows;
 
     var dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-    this.canvas.width = Math.max(1, Math.round(width * dpr));
-    this.canvas.height = Math.max(1, Math.round(this.cssHeight * dpr));
+    this.dpr = dpr;
+    this.devWidth = Math.max(1, Math.round(width * dpr));
+    this.devHeight = Math.max(1, Math.round(this.cssHeight * dpr));
+    this.cellW = this.devWidth / this.cols;
+    this.cellH = this.devHeight / this.rows;
+
+    this.canvas.width = this.devWidth;
+    this.canvas.height = this.devHeight;
     this.canvas.style.width = width + "px";
     this.canvas.style.height = this.cssHeight + "px";
 
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Draw directly in integer device pixels so fractional DPR / browser zoom
+    // never antialiases cell boundaries or leaves 1px ghost seams on clear.
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.textAlign = "center";
     this.ctx.textBaseline = "middle";
 
@@ -522,7 +528,7 @@
     }
 
     var minSize = this.cellH * 0.35;
-    var maxSize = this.cellH * 1.2;
+    var maxSize = this.cellH * 0.96;
     if (fontSize < minSize) fontSize = minSize;
     if (fontSize > maxSize) fontSize = maxSize;
 
@@ -544,13 +550,13 @@
   };
 
   CanvasPlayer.prototype.fillBackground = function () {
-    if (!this.ctx || !(this.cssWidth > 0) || !(this.cssHeight > 0)) return;
+    if (!this.ctx || !(this.devWidth > 0) || !(this.devHeight > 0)) return;
     this.ctx.fillStyle = DEFAULT_BG;
-    this.ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
+    this.ctx.fillRect(0, 0, this.devWidth, this.devHeight);
   };
 
   CanvasPlayer.prototype.drawAll = function () {
-    if (!this.cast || !(this.cssWidth > 0)) return;
+    if (!this.cast || !(this.devWidth > 0)) return;
     var n = this.grid.n;
     for (var i = 0; i < n; i++) this.drawCell(i);
   };
@@ -579,27 +585,36 @@
     var pw = Math.floor((x + 1) * this.cellW) - px0;
     var ph = Math.floor((y + 1) * this.cellH) - py0;
 
-    this.ctx.fillStyle = bg;
-    this.ctx.fillRect(px0, py0, pw, ph);
+    var ctx = this.ctx;
+    ctx.fillStyle = bg;
+    ctx.fillRect(px0, py0, pw, ph);
 
     var ch = grid.ch[idx];
     if (ch === " " || ch === "") return;
 
-    this.ctx.fillStyle = fg;
-    if (attr & ATTR_DIM) this.ctx.globalAlpha = 0.55;
-
     if (ch === BLOCK_CHAR) {
-      this.ctx.fillRect(px0, py0, pw, ph);
-    } else {
-      this.setFont(attr);
-      this.ctx.fillText(ch, px0 + pw * 0.5, py0 + ph * 0.52);
+      ctx.fillStyle = fg;
+      if (attr & ATTR_DIM) ctx.globalAlpha = 0.55;
+      ctx.fillRect(px0, py0, pw, ph);
+      if (attr & ATTR_DIM) ctx.globalAlpha = 1;
+      return;
     }
 
-    if (attr & ATTR_DIM) this.ctx.globalAlpha = 1;
-
+    // Clip every glyph strictly to its integer device-pixel cell rect so
+    // tall/wide box-drawing and shade glyphs never bleed into neighbor cells.
+    this.setFont(attr);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px0, py0, pw, ph);
+    ctx.clip();
+    ctx.fillStyle = fg;
+    if (attr & ATTR_DIM) ctx.globalAlpha = 0.55;
+    ctx.fillText(ch, px0 + pw * 0.5, py0 + ph * 0.52);
     if (attr & ATTR_UNDERLINE) {
-      this.ctx.fillRect(px0, py0 + ph - 1, pw, 1);
+      var ulH = Math.max(1, Math.round(this.dpr || 1));
+      ctx.fillRect(px0, py0 + ph - ulH, pw, ulH);
     }
+    ctx.restore();
   };
 
   CanvasPlayer.prototype.applyFrame = function (frame) {
@@ -630,7 +645,7 @@
   CanvasPlayer.prototype.flushDirty = function () {
     var list = this.dirtyList;
     var dirty = this.dirty;
-    if (this.cssWidth > 0) {
+    if (this.devWidth > 0) {
       for (var i = 0; i < list.length; i++) {
         var idx = list[i];
         dirty[idx] = 0;

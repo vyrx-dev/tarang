@@ -121,7 +121,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Moves a gradient wave across static glyphs",
 		Snippet:  "tarang.New(text, effects.ColorShift())",
 		Duration: 1500 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#e81416", "#ffa500", "#faeb36", "#79c314", "#487de7"},
 	},
 	"crumble": {
@@ -310,7 +310,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Roams soft circular lights over dimmed text",
 		Snippet:  "tarang.New(text, effects.Spotlights())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ab48ff", "#e7b2b2", "#fffebd"},
 	},
 	"spray": {
@@ -337,7 +337,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals text in two passes with a directional sweep",
 		Snippet:  "tarang.New(text, effects.Sweep())",
 		Duration: 1400 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"synthgrid": {

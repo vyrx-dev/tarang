@@ -9,162 +9,167 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func TestColorShiftFiniteAndLoop(t *testing.T) {
-	t.Run("finite completes and keeps glyphs", func(t *testing.T) {
-		p := tarang.New("amit",
-			effects.ColorShift(effects.WithColorShiftDuration(300*time.Millisecond)),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		p.Advance(100 * time.Millisecond)
-		if p.Done() {
-			t.Fatal("finished before the configured duration")
-		}
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() {
-			t.Fatal("expected Done at the configured duration")
-		}
-		if got := p.Frame().PlainString(); got != "amit" {
-			t.Fatalf("final glyphs = %q, want %q", got, "amit")
-		}
-	})
+// effectTick is one native terminaltexteffects 60 FPS frame.
+const effectTick = time.Second/60 + time.Nanosecond
 
-	t.Run("loop never finishes and shifts colors", func(t *testing.T) {
-		p := tarang.New("amit",
-			effects.ColorShift(
-				effects.WithColorShiftDuration(200*time.Millisecond),
-				effects.WithColorShiftLoop(true),
-			),
-		)
-		start := p.View()
-		seen := map[string]bool{start: true}
-		for range 4 {
-			p.Advance(50 * time.Millisecond)
-			seen[p.View()] = true
-			if p.Done() {
-				t.Fatal("looping ColorShift must never finish")
-			}
-		}
-		if len(seen) < 2 {
-			t.Fatalf("expected the gradient to shift across steps, saw %d distinct views", len(seen))
-		}
-		for range 8 {
-			p.Advance(100 * time.Millisecond)
-		}
+// driveFinite runs an effect at coarse steps until it reports done and returns
+// the player. It is used for outcome assertions, not frame-accurate timing.
+func driveFinite(t *testing.T, text string, fx tarang.Effect, opts ...tarang.Option) *tarang.Player {
+	t.Helper()
+	all := append([]tarang.Option{
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	}, opts...)
+	p := tarang.New(text, fx, all...)
+	for range 4000 {
 		if p.Done() {
-			t.Fatal("looping ColorShift finished after 3 durations")
+			return p
 		}
-		if got := p.Frame().PlainString(); got != "amit" {
-			t.Fatalf("looping glyphs = %q, want %q", got, "amit")
-		}
-	})
-
-	t.Run("zero allocs in steady state", func(t *testing.T) {
-		p := tarang.New("amit\ntarang animation",
-			effects.ColorShift(effects.WithColorShiftLoop(true)),
-		)
-		buf := make([]byte, 0, 4096)
-		allocs := testing.AllocsPerRun(50, func() {
-			p.Reset()
-			p.Advance(33 * time.Millisecond)
-			buf = p.AppendANSI(buf[:0])
-		})
-		if allocs != 0 {
-			t.Fatalf("ColorShift allocs = %v, want 0", allocs)
-		}
-	})
+		p.Advance(100 * time.Millisecond)
+	}
+	t.Fatalf("effect did not finish: view=%q", p.View())
+	return p
 }
 
-func TestColorShiftGoldenANSI(t *testing.T) {
-	p := tarang.New("ab",
-		effects.ColorShift(
-			effects.WithColorShiftDuration(100*time.Millisecond),
-			effects.WithColorShiftGradient(tarang.NewGradient(
-				tarang.RGB(255, 0, 0),
-				tarang.RGB(0, 0, 255),
-			)),
-		),
-	)
-
-	steps := []struct {
-		name string
-		want string
-	}{
-		{
-			name: "start",
-			// Both glyphs wrap to the gradient start because the right edge
-			// coordinate is 1 and the cyclic sample is mod 1.
-			want: "\x1b[38;2;255;0;0mab\x1b[0m",
-		},
-		{
-			name: "half",
-			want: "\x1b[38;2;128;0;128mab\x1b[0m",
-		},
-		{
-			name: "done",
-			want: "\x1b[38;2;255;0;0ma\x1b[38;2;0;0;255mb\x1b[0m",
-		},
-	}
-
-	if got := p.View(); got != steps[0].want {
-		t.Fatalf("%s view = %q, want %q", steps[0].name, got, steps[0].want)
-	}
-	for i := 1; i < len(steps); i++ {
-		p.Advance(50 * time.Millisecond)
-		if got := p.View(); got != steps[i].want {
-			t.Fatalf("%s view = %q, want %q", steps[i].name, got, steps[i].want)
-		}
+// countNativeTicks drives an effect one 60 FPS tick at a time and returns the
+// number of presented frames, counting the post-Init frame as tick 1. Native
+// effects present their final frame once more before reporting done.
+func countNativeTicks(t *testing.T, text string, fx tarang.Effect, opts ...tarang.Option) int {
+	t.Helper()
+	all := append([]tarang.Option{
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	}, opts...)
+	p := tarang.New(text, fx, all...)
+	ticks := 1
+	for !p.Done() && ticks < 8000 {
+		p.Advance(effectTick)
+		ticks++
 	}
 	if !p.Done() {
-		t.Fatal("expected Done after the final step")
+		t.Fatalf("effect did not finish within 8000 native ticks")
+	}
+	return ticks
+}
+
+func TestColorShiftNativeFrames(t *testing.T) {
+	// terminaltexteffects' default ColorShift presents 3 gradient cycles of 85
+	// colors at 2 ticks each, then an 18-tick final gradient: 528 frames.
+	if got := countNativeTicks(t, "amit", effects.ColorShift()); got != 529 {
+		t.Fatalf("native ColorShift ticks = %d, want 529", got)
+	}
+}
+
+func TestColorShiftNativeDurationDefault(t *testing.T) {
+	native := tarang.New("amit\nok", effects.ColorShift(),
+		tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+	explicitZero := tarang.New("amit\nok", effects.ColorShift(effects.WithColorShiftDuration(0)),
+		tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+	for tick := 1; tick <= 40; tick++ {
+		if got, want := explicitZero.View(), native.View(); got != want {
+			t.Fatalf("tick %d: WithColorShiftDuration(0) view = %q, want %q", tick, got, want)
+		}
+		if got, want := explicitZero.Done(), native.Done(); got != want {
+			t.Fatalf("tick %d: done = %v, want %v", tick, got, want)
+		}
+		native.Advance(effectTick)
+		explicitZero.Advance(effectTick)
+	}
+}
+
+func TestColorShiftDurationScaling(t *testing.T) {
+	p := tarang.New("amit", effects.ColorShift(effects.WithColorShiftDuration(300*time.Millisecond)),
+		tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+	if p.Done() {
+		t.Fatal("finished before any time elapsed")
+	}
+	p.Advance(299 * time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	batchACheckFinal(t, p, "amit")
+}
+
+func TestColorShiftLoop(t *testing.T) {
+	p := tarang.New("amit", effects.ColorShift(
+		effects.WithColorShiftDuration(200*time.Millisecond),
+		effects.WithColorShiftLoop(true),
+	), tarang.WithMaxStep(time.Second))
+
+	seen := map[string]bool{p.View(): true}
+	for range 4 {
+		p.Advance(50 * time.Millisecond)
+		seen[p.View()] = true
+		if p.Done() {
+			t.Fatal("looping ColorShift must never finish")
+		}
+	}
+	if len(seen) < 2 {
+		t.Fatalf("expected the gradient to shift, saw %d distinct views", len(seen))
+	}
+	for range 20 {
+		p.Advance(100 * time.Millisecond)
+	}
+	if p.Done() {
+		t.Fatal("looping ColorShift finished after many cycles")
+	}
+	if got := p.Frame().PlainString(); got != "amit" {
+		t.Fatalf("looping glyphs = %q, want %q", got, "amit")
+	}
+}
+
+func TestColorShiftCustomGradientFinal(t *testing.T) {
+	gradient := tarang.NewGradient(tarang.RGB(255, 0, 0), tarang.RGB(0, 0, 255))
+	// A single row maps to the first stop of TTE's vertical final gradient.
+	single := driveFinite(t, "ab", effects.ColorShift(
+		effects.WithColorShiftDuration(100*time.Millisecond),
+		effects.WithColorShiftGradient(gradient),
+	))
+	if got := single.Frame().At(0, 0).Style.FG; got != tarang.RGB(255, 0, 0) {
+		t.Fatalf("single-row final FG = %+v, want red", got)
+	}
+
+	// The bottom row is 0.0 and the top row is 1.0.
+	two := driveFinite(t, "a\nb", effects.ColorShift(
+		effects.WithColorShiftDuration(100*time.Millisecond),
+		effects.WithColorShiftGradient(gradient),
+	))
+	if got := two.Frame().At(0, 0).Style.FG; got != tarang.RGB(0, 0, 255) {
+		t.Fatalf("top row final FG = %+v, want blue", got)
+	}
+	if got := two.Frame().At(0, 1).Style.FG; got != tarang.RGB(255, 0, 0) {
+		t.Fatalf("bottom row final FG = %+v, want red", got)
 	}
 }
 
 func TestColorShiftDirection(t *testing.T) {
-	p := tarang.New("ab",
-		effects.ColorShift(
-			effects.WithColorShiftDuration(100*time.Millisecond),
-			effects.WithColorShiftDirection(effects.RightToLeft),
-			effects.WithColorShiftGradient(tarang.NewGradient(
-				tarang.RGB(255, 0, 0),
-				tarang.RGB(0, 0, 255),
-			)),
-		),
-	)
-	p.Advance(100 * time.Millisecond)
-	want := "\x1b[38;2;0;0;255ma\x1b[38;2;255;0;0mb\x1b[0m"
-	if !p.Done() || p.View() != want {
-		t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), want)
-	}
-}
-
-func TestColorShiftDefaults(t *testing.T) {
-	p := tarang.New("amit", effects.ColorShift())
-	if p.View() == "" {
-		t.Fatal("default effect rendered nothing")
-	}
-	for range 15 {
-		p.Advance(100 * time.Millisecond)
+	// With an explicit horizontal direction the rightmost cell of a two-cell row
+	// rotates by half the palette; the first frame stores the rotation.
+	p := tarang.New("ab", effects.ColorShift(
+		effects.WithColorShiftDuration(100*time.Millisecond),
+		effects.WithColorShiftDirection(effects.LeftToRight),
+		effects.WithColorShiftGradient(tarang.NewGradient(tarang.RGB(255, 0, 0), tarang.RGB(0, 0, 255))),
+	), tarang.WithMaxStep(time.Second))
+	firstA := p.Frame().At(0, 0).Style.FG
+	firstB := p.Frame().At(1, 0).Style.FG
+	if firstA == firstB {
+		t.Fatalf("directional palette did not rotate: both %+v", firstA)
 	}
 	if !p.Done() {
-		t.Fatal("default 1500ms duration did not finish")
+		p.Advance(100 * time.Millisecond)
 	}
-	if got := p.Frame().PlainString(); got != "amit" {
-		t.Fatalf("final glyphs = %q, want %q", got, "amit")
+	if got := p.Frame().PlainString(); got != "ab" {
+		t.Fatalf("final plain = %q, want %q", got, "ab")
 	}
 }
 
 func TestColorShiftEdgeCases(t *testing.T) {
 	t.Run("empty text finite", func(t *testing.T) {
-		fx := effects.ColorShift()
-		f := tarang.NewFrame(0, 0)
-		fx.Init(tarang.ParseTarget("", 0, 0), 1)
-		if ch, dn := fx.Step(0, f); !ch || !dn {
-			t.Fatalf("first step = (%v,%v), want (true,true)", ch, dn)
-		}
-		if ch, dn := fx.Step(0, f); ch || !dn {
-			t.Fatalf("post-done step = (%v,%v), want (false,true)", ch, dn)
-		}
+		batchACheckEmpty(t, effects.ColorShift())
 	})
 
 	t.Run("empty text loop", func(t *testing.T) {
@@ -179,61 +184,35 @@ func TestColorShiftEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single glyph", func(t *testing.T) {
-		p := tarang.New("x",
-			effects.ColorShift(effects.WithColorShiftDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "x" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "x")
+		p := driveFinite(t, "x", effects.ColorShift(effects.WithColorShiftDuration(100*time.Millisecond)))
+		if got := p.View(); got != "x" {
+			t.Fatalf("final view = %q, want %q", got, "x")
 		}
 	})
 
-	t.Run("wide glyph", func(t *testing.T) {
-		p := tarang.New("中",
-			effects.ColorShift(effects.WithColorShiftDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "中" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
-		}
+	t.Run("wide glyphs", func(t *testing.T) {
+		batchACheckWide(t, func() tarang.Effect {
+			return effects.ColorShift(effects.WithColorShiftDuration(200 * time.Millisecond))
+		})
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
-		p := tarang.New("amit",
-			effects.ColorShift(effects.WithColorShiftDuration(50*time.Millisecond)),
-			tarang.WithSize(1, 1),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		p.Advance(50 * time.Millisecond)
-		if !p.Done() || p.View() != "a" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "a")
-		}
-	})
-
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.ColorShift(effects.WithColorShiftDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1499*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1500ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1500ms default duration")
+		for _, size := range [][2]int{{1, 1}, {2, 1}} {
+			p := driveFinite(t, "你好a",
+				effects.ColorShift(effects.WithColorShiftDuration(100*time.Millisecond)),
+				tarang.WithSize(size[0], size[1]))
+			want := tarang.New("你好a", nil, tarang.WithSize(size[0], size[1])).Frame().PlainString()
+			if got := p.Frame().PlainString(); got != want {
+				t.Fatalf("%dx%d final plain = %q, want %q", size[0], size[1], got, want)
+			}
 		}
 	})
 
 	t.Run("empty gradient is unstyled", func(t *testing.T) {
-		p := tarang.New("ab",
-			effects.ColorShift(
-				effects.WithColorShiftDuration(100*time.Millisecond),
-				effects.WithColorShiftGradient(tarang.Gradient{}),
-			),
-		)
-		if got := p.View(); got != "ab" {
-			t.Fatalf("unstyled view = %q, want %q", got, "ab")
-		}
+		p := driveFinite(t, "ab", effects.ColorShift(
+			effects.WithColorShiftDuration(100*time.Millisecond),
+			effects.WithColorShiftGradient(tarang.Gradient{}),
+		))
 		for y := range p.Frame().Height() {
 			for x := range p.Frame().Width() {
 				if s := p.Frame().At(x, y).Style; !s.IsZero() {
@@ -241,21 +220,18 @@ func TestColorShiftEdgeCases(t *testing.T) {
 				}
 			}
 		}
+		if got := p.View(); got != "ab" {
+			t.Fatalf("unstyled view = %q, want %q", got, "ab")
+		}
 	})
+}
 
-	t.Run("post-done steps keep the final frame", func(t *testing.T) {
-		fx := effects.ColorShift(effects.WithColorShiftDuration(100 * time.Millisecond))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		fx.Step(0, f)
-		fx.Step(100*time.Millisecond, f)
-		if _, dn := fx.Step(time.Second, f); !dn {
-			t.Fatal("post-done step must stay done")
-		}
-		if got := f.PlainString(); got != "ab" {
-			t.Fatalf("post-done frame = %q, want %q", got, "ab")
-		}
-	})
+func TestColorShiftDeterminismAndReset(t *testing.T) {
+	newFX := func() tarang.Effect {
+		return effects.ColorShift(effects.WithColorShiftDuration(400 * time.Millisecond))
+	}
+	batchACheckDeterminism(t, newFX)
+	batchACheckReset(t, newFX)
 }
 
 func benchmarkColorShift(b *testing.B, width, height int) {

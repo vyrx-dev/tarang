@@ -6,7 +6,8 @@
   var GO_TYPES = set("bool byte rune string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr float32 float64 complex64 complex128 error any comparable true false nil iota");
   var GO_BUILTINS = set("make len cap append copy min max new delete clear close panic recover");
   var PUNCT = "()[]{}.,;:+-*/%=&|!<>^~?";
-  var NUMBER = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)/;
+  var NUMBER = /^(?:0[xX](?:[0-9a-fA-F_]+(?:\.[0-9a-fA-F_]*)?|\.[0-9a-fA-F_]+)(?:[pP][+-]?\d[\d_]*)?|0[bB][01_]+|0[oO][0-7_]+|(?:\d[\d_]*(?:\.[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d[\d_]*)?)/;
+  var SHELL_HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?=[\s;|&)'"]|$)/;
   var ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
   var ALIASES = {
     go: "go", golang: "go",
@@ -75,7 +76,7 @@
       } else if (ch === '"' || ch === "'" || ch === "`") {
         end = readQuoted(src, i, ch, ch !== "`");
         out += span("string", src.slice(i, end));
-      } else if (/[0-9]/.test(ch)) {
+      } else if (/[0-9]/.test(ch) || (ch === "." && /[0-9]/.test(src[i + 1] || ""))) {
         end = readNumber(src, i);
         out += span("number", src.slice(i, end));
       } else if (/[A-Za-z_]/.test(ch)) {
@@ -84,13 +85,19 @@
         var word = src.slice(i, end);
         var next = end;
         while (next < src.length && (src[next] === " " || src[next] === "\t")) next++;
+        var isSelector = i > 0 && src[i - 1] === ".";
         var type = GO_KEYWORDS[word] ? "keyword" : GO_TYPES[word] ? "type"
           : GO_BUILTINS[word] ? "func" : src[next] === "(" ? "func"
+          : isSelector ? (src[next] === "{" ? "type" : "")
           : /^[A-Z]/.test(word) ? "type" : "";
         out += type ? span(type, word) : escapeHtml(word);
       } else {
         end = i + 1;
-        while (end < src.length && PUNCT.indexOf(src[end]) >= 0) end++;
+        while (end < src.length && PUNCT.indexOf(src[end]) >= 0) {
+          if (src[end] === "/" && (src[end + 1] === "/" || src[end + 1] === "*")) break;
+          if (src[end] === "." && /[0-9]/.test(src[end + 1] || "")) break;
+          end++;
+        }
         out += span("punct", src.slice(i, end));
       }
       i = end;
@@ -108,9 +115,14 @@
       if (/\s/.test(ch)) {
         end = readSpace(line, i);
         out += escapeHtml(line.slice(i, end));
-      } else if (ch === "#" && (i === 0 || /\s/.test(line[i - 1]))) {
+      } else if (ch === "#" && (i === 0 || /[\s;|&(]/.test(line[i - 1])) && !SHELL_HEX.test(line.slice(i))) {
         out += span("comment", line.slice(i));
         break;
+      } else if (ch === "#" && SHELL_HEX.test(line.slice(i))) {
+        var hexMatch = SHELL_HEX.exec(line.slice(i));
+        end = i + hexMatch[0].length;
+        out += escapeHtml(hexMatch[0]);
+        command = false;
       } else if (ch === "$" && line[i + 1] === " " && !line.slice(0, i).trim()) {
         out += span("punct", "$");
         end = i + 1;

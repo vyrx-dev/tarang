@@ -23,7 +23,10 @@
     { slug: "api", title: "API reference", repoPath: "docs/API.md", group: "Reference" },
     { slug: "architecture", title: "Architecture", repoPath: "docs/ARCHITECTURE.md", group: "Internals" },
     { slug: "performance", title: "Performance budgets", repoPath: "docs/PERF-BUDGETS.md", group: "Internals" },
-  ];
+  ].map((page) => ({
+    ...page,
+    file: `content/${page.repoPath.split("/").pop()}`,
+  }));
   const DOC_LINK_MAP = Object.fromEntries(DOC_PAGES.map(({ repoPath, slug }) => [
     repoPath.toLowerCase(), slug,
   ]));

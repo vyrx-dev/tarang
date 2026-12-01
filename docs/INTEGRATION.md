@@ -1,230 +1,116 @@
-# Host Integration
+# Host integration
 
-Tarang does not own the terminal. It stores animation state in a cell grid and
-gives the host three ways to render it:
+Use `Player.View()` when the host accepts ANSI text, `AppendANSI` or `WriteANSI` for byte-oriented output, and `Frame()` when the host draws cells itself. The host owns redraws, input, and the clock.
 
-- `Player.View()` returns a cached ANSI string.
-- `Player.AppendANSI(dst)` / `Player.WriteANSI(w)` append or write the same bytes.
-- `Player.Frame()` exposes the `*tarang.Frame` cell grid for direct blitting.
+## Bubble Tea v2
 
-The host owns the clock: call `Advance` with elapsed time, then render whenever
-the host draws.
+The adapter is a separate Go 1.26+ module. To add it to a Bubble Tea v2 project, run:
 
-## Lip Gloss v2
-
-Tarang emits complete SGR strings with a reset at the end of every line, so its
-view can sit inside a Lip Gloss v2 layout as ordinary content:
-
-```go
-import "charm.land/lipgloss/v2"
-
-box := lipgloss.NewStyle().
-	Border(lipgloss.RoundedBorder()).
-	Padding(0, 1)
-
-fmt.Println(box.Render(p.View()))
+```sh
+go get github.com/vyrx-dev/tarang github.com/vyrx-dev/tarang/adapters/bubbletea
 ```
 
-Use Lip Gloss for borders, padding, and placement. Recoloring the whole view
-through an outer foreground style does not override cells that Tarang styled
-itself.
+Import the framework as `tea "charm.land/bubbletea/v2"` and the Tarang adapter as `bttarang "github.com/vyrx-dev/tarang/adapters/bubbletea"` to distinguish the two packages.
 
-## tcell
+### Embed an animated status line
 
-Blit `Player.Frame()` straight into a `tcell.Screen`. Skip continuation cells
-(`Width == 0`) and split multi-rune grapheme clusters into a base rune plus
-combining runes:
+Bubble Tea calls `Init` to start commands, `Update` to handle messages and schedule more commands, and `View` to describe what to draw. Keep the animation as a field of the parent model. Forward messages to it and store both results from its `Update`. The adapter's `View` returns a string that you can include in the parent's `tea.View`.
 
 ```go
-import "github.com/gdamore/tcell/v2"
+package main
 
-func blit(s tcell.Screen, p *tarang.Player) {
-	f := p.Frame()
-	for y := 0; y < f.Height(); y++ {
-		for x := 0; x < f.Width(); x++ {
-			c := f.At(x, y)
-			if c.Width == 0 {
-				continue
-			}
-			r, comb := c.Rune, []rune(nil)
-			if c.Extra != "" {
-				rs := []rune(c.Extra)
-				r, comb = rs[0], rs[1:]
-			}
-			s.SetContent(x, y, r, comb, cellStyle(c.Style))
-		}
-	}
-}
-
-func cellStyle(st tarang.Style) tcell.Style {
-	ts := tcell.StyleDefault
-	if st.FG.Set {
-		ts = ts.Foreground(tcell.NewRGBColor(int32(st.FG.R), int32(st.FG.G), int32(st.FG.B)))
-	}
-	if st.BG.Set {
-		ts = ts.Background(tcell.NewRGBColor(int32(st.BG.R), int32(st.BG.G), int32(st.BG.B)))
-	}
-	if st.Attr&tarang.AttrBold != 0 {
-		ts = ts.Bold(true)
-	}
-	if st.Attr&tarang.AttrUnderline != 0 {
-		ts = ts.Underline(true)
-	}
-	if st.Attr&tarang.AttrReverse != 0 {
-		ts = ts.Reverse(true)
-	}
-	return ts
-}
-```
-
-The frame pointer stays valid until the next `Advance`, `Resize`, `Reset`, or
-`SetText` call.
-
-## tview
-
-`tview` v0.42 draws through `tcell/v2`. Embed a `*tview.Box` to satisfy the
-`tview.Primitive` contract, then blit the frame inside `Draw`:
-
-```go
 import (
-	"github.com/gdamore/tcell/v2"
-	"github.com/rivo/tview"
+	"fmt"
+	"os"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	bttarang "github.com/vyrx-dev/tarang/adapters/bubbletea"
+	"github.com/vyrx-dev/tarang/effects"
 )
 
-type tarangView struct {
-	*tview.Box
-	player *tarang.Player
+type app struct {
+	status bttarang.Model
 }
 
-func newTarangView(p *tarang.Player) *tarangView {
-	return &tarangView{Box: tview.NewBox(), player: p}
-}
+func (a app) Init() tea.Cmd { return a.status.Init() }
 
-func (v *tarangView) Draw(screen tcell.Screen) {
-	v.Box.DrawForSubclass(screen, v)
-	x, y, w, h := v.GetInnerRect()
-
-	f := v.player.Frame()
-	for fy := 0; fy < min(h, f.Height()); fy++ {
-		for fx := 0; fx < min(w, f.Width()); fx++ {
-			c := f.At(fx, fy)
-			if c.Width == 0 {
-				continue
-			}
-			r, comb := c.Rune, []rune(nil)
-			if c.Extra != "" {
-				rs := []rune(c.Extra)
-				r, comb = rs[0], rs[1:]
-			}
-			screen.SetContent(x+fx, y+fy, r, comb, cellStyle(c.Style))
+func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
+		switch key.String() {
+		case "q", "ctrl+c":
+			return a, tea.Quit
+		case "r":
+			cmd := a.status.Reset()
+			return a, cmd
 		}
 	}
+	var cmd tea.Cmd
+	a.status, cmd = a.status.Update(msg)
+	return a, cmd
+}
+
+func (a app) View() tea.View {
+	return tea.NewView(a.status.View() + "\n\nr replay | q quit")
+}
+
+func main() {
+	status := bttarang.New("Connected", effects.Typewriter(
+		effects.WithTypewriterDuration(500*time.Millisecond),
+	), bttarang.WithAutoEnv())
+	if _, err := tea.NewProgram(app{status: status}).Run(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }
 ```
 
-Advance the player from the host loop (for example a `time.Ticker`) and call
-`tview.Application.Draw()` when the frame changes.
+Run with `go run .`. The status text stays visible after the reveal, and the rest of the app can keep handling messages. Use a layout region sized for the status so replay leaves the surrounding content in place.
 
-## Writing a Custom Effect
+### Finish a splash or switch effects
 
-An effect implements three methods:
+The adapter schedules a `TickMsg` while active. It checks the model `ID` and tick `Tag` so queued ticks from another instance, or from before a restart or pause, are ignored. The tick that finishes playback returns a command delivering `DoneMsg{ID: …}` instead of scheduling another tick.
 
-```go
-type Effect interface {
-	Init(target Target, seed uint64)
-	Step(dt time.Duration, dst *Frame) (changed bool, done bool)
-	Reset()
-}
-```
+- To move from a splash into the main screen, check `Done()` at startup and watch for a `DoneMsg` matching the current model's `ID()`. A model already finished at startup, including reduced motion, schedules no command. When replaying the same instance, use its current `Done()` value to guard against a queued completion from the previous run.
+- To switch effects, construct a fresh model and return its `Init()` command. The old model's ticks are ignored by the replacement. Use `SetText` to keep the same effect and change only its input.
+- To pause, call `Pause()`. Return or batch the commands from `Resume()`, `Reset()`, and `SetText()` so an active animation gets its next tick. When combining commands from several components, use `tea.Batch`.
 
-A small reveal effect looks like this:
+See the [splash and showcase recipes](EXAMPLES.md#animate-a-bubble-tea-splash-or-showcase) for runnable programs.
 
-```go
-type Reveal struct {
-	target   tarang.Target
-	duration time.Duration
-	elapsed  time.Duration
-	shown    int
-}
+### Adapter options
 
-func NewReveal(d time.Duration) *Reveal {
-	return &Reveal{duration: d}
-}
+| Option | Default | Behavior |
+| --- | --- | --- |
+| `WithFPS(fps int)` | `30` | Sets the tick rate, clamped to 1 through 120 FPS. |
+| `WithAutoResize(on bool)` | `false` | Handles `tea.WindowSizeMsg` using the full terminal size. Use `SetSize` with the space allocated by the parent for inline regions. |
+| `WithAutoEnv()` | Opt-in | Prepends `tarang.FromEnv()` before explicit player options. |
+| `WithClock(now func() time.Time)` | `time.Now` | Sets the initial and restart/resume timestamps. A nil function keeps the current clock. Scheduled `TickMsg.Time` values come from Bubble Tea. |
+| `WithPlayerOptions(opts ...tarang.Option)` | None | Forwards [player options](CONFIGURATION.md) in order. Repeated calls append options. |
 
-func (r *Reveal) Init(target tarang.Target, _ uint64) {
-	r.target = target
-	r.elapsed = 0
-	r.shown = -1
-}
+## Render from your own loop
 
-func (r *Reveal) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) {
-	if dt < 0 {
-		dt = 0
-	}
-	r.elapsed += dt
-	done := r.elapsed >= r.duration
+On each timer or host frame, measure elapsed time and call `Advance` on the same event loop that draws the frame. Use its return value to request a redraw. Process input and window events in the host as usual. See [frame pacing](CONFIGURATION.md#pace-the-frame-loop) for the initial render, completion, and time clamp.
 
-	progress := 1.0
-	if r.duration > 0 && !done {
-		progress = float64(r.elapsed) / float64(r.duration)
-	}
-	shown := int(progress * float64(len(r.target.Glyphs)))
-	if done {
-		shown = len(r.target.Glyphs)
-	}
-	if shown == r.shown {
-		return false, done
-	}
+### Raw stdout
 
-	r.shown = shown
-	dst.Clear(tarang.Style{})
-	for i := 0; i < shown; i++ {
-		g := r.target.Glyphs[i]
-		dst.SetGlyph(g.X, g.Y, g, tarang.Style{})
-	}
-	return true, done
-}
+For a single line use the [quick start loop](../README.md#quick-start). For a multiline region, reserve its rows, move back to the region's first row before each redraw, clear stale content, and leave room before the terminal's wrap column. Restore cursor settings when the loop exits. The [standalone example](../examples/standalone/main.go) shows row-by-row clearing and repainting.
 
-func (r *Reveal) Reset() {
-	r.elapsed = 0
-	r.shown = -1
-}
-```
+### Lip Gloss v2
 
-Keep `Step` allocation-free by preallocating per-glyph state in `Init`, reuse
-backing slices with `buf[:0]`, and make sure the final frame (when `done` is
-true) draws every glyph at its target cell. Effects receive seeds from
-`WithSeed` and should use `math/rand/v2` locally rather than a shared RNG.
+Use Tarang's ANSI view as the content of a Lip Gloss layout. Let the outer layout handle borders, padding, and placement. Set the animation's palette through its effect because cells can already carry foreground or background styles.
+
+### tcell
+
+Read `p.Frame()` while drawing. Walk the cells with `Width()`, `Height()`, and `At(x, y)`. Skip width-zero continuation cells and draw a width-two lead only if both columns fit the host region. For `tcell/v2`, map the cell style to a tcell style and write with `Screen.SetContent`. For a cell with `Extra`, use the first rune as the primary rune and pass the remaining runes as the combining runes. Check how the renderer and terminal handle joined emoji and wide glyphs.
+
+### tview
+
+For a tview widget, draw the Tarang frame inside the primitive's content rectangle using the same cell mapping. Advance and draw through the host's event loop so frame writes and reads stay serialized.
 
 ## Environment and Accessibility
 
-`tarang.FromEnv()` reads the process environment and returns options:
+Enable the adapter's `WithAutoEnv()` to honor the [host preferences recognized by Tarang](CONFIGURATION.md#respect-terminal-preferences). For a cell renderer, apply those preferences in the host's own style conversion as well.
 
-- `NO_COLOR` non-empty selects `ProfileNone`, dropping colors and keeping attributes.
-- `REDUCED_MOTION` set to anything except `0` or `false` renders the final text immediately.
-- `TERM=dumb` selects `ProfileNone` and reduced motion.
+## Writing a Custom Effect
 
-Options apply left to right, so put `FromEnv()` first and let explicit options
-override it:
-
-```go
-p := tarang.New("hello", effects.Waves(),
-	tarang.FromEnv(),
-	tarang.WithColorProfile(tarang.ProfileTrueColor),
-)
-```
-
-The Bubble Tea adapter follows the same rule. `WithAutoEnv()` prepends
-`tarang.FromEnv()` before your player options:
-
-```go
-m := bttarang.New("hello", effects.Waves(),
-	bttarang.WithAutoEnv(),
-	bttarang.WithPlayerOptions(
-		tarang.WithColorProfile(tarang.ProfileTrueColor),
-	),
-)
-```
-
-If you need a custom environment lookup for tests, call `tarang.EnvOptions` with
-your own `func(string) (string, bool)` and pass the result to `tarang.New`.
+See [the allocation-free reveal recipe](EXAMPLES.md#write-a-custom-effect) for an implementation of `Init`, `Step`, and `Reset`.

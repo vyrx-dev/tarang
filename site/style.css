@@ -321,6 +321,8 @@ kbd {
 
 .hero-logo > g {
   animation: wordmark-wave 4.2s ease-in-out infinite;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 .hero-logo > g:nth-child(2) { animation-delay: 110ms; }
@@ -330,9 +332,17 @@ kbd {
 .hero-logo > g:nth-child(6) { animation-delay: 550ms; }
 
 @keyframes wordmark-wave {
-  0%, 31%, 100% { transform: translateY(0); opacity: 1; }
-  12% { transform: translateY(-6px); opacity: 0.85; }
+  0%, 31%, 100% { transform: translateY(0); }
+  12% { transform: translateY(-6px); }
   23% { transform: translateY(2px); }
+}
+
+/* Phones and touch screens paint SVG transforms slowly: keep the wordmark still. */
+@media (hover: none), (max-width: 720px) {
+  .hero-logo > g {
+    animation: none;
+    will-change: auto;
+  }
 }
 
 .hero-lead {
@@ -898,8 +908,7 @@ kbd {
   background: var(--surface-hover);
 }
 
-.docs-nav a.is-active,
-.effects-nav button[aria-current="location"] {
+.docs-nav a.is-active {
   color: var(--accent);
   font-weight: 500;
   background: var(--accent-soft);
@@ -1837,6 +1846,10 @@ kbd {
   .hero-logo > g,
   .docs-drawer[open] {
     animation: none;
+  }
+
+  .hero-logo > g {
+    will-change: auto;
   }
 
   a,

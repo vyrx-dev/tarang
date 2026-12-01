@@ -567,22 +567,6 @@
   function renderEffectsNav() {
     const records = [...state.cards.values()].filter((rec) => rec.fx.ready);
     const ordered = records.slice().sort((a, b) => a.fx.title.localeCompare(b.fx.title));
-    let preferred;
-
-    const setCurrent = (rec) => {
-      const active = effectsNav.querySelector('[aria-current="location"]');
-      const next = rec?.navItem.firstElementChild;
-      if (active === next) return;
-      active?.removeAttribute("aria-current");
-      if (!next) return;
-      next.setAttribute("aria-current", "location");
-
-      // Keep the current effect visible inside the sidebar without moving the page.
-      const item = next.getBoundingClientRect();
-      const nav = effectsNav.getBoundingClientRect();
-      if (item.top < nav.top) effectsNav.scrollTop += item.top - nav.top;
-      if (item.bottom > nav.bottom) effectsNav.scrollTop += item.bottom - nav.bottom;
-    };
 
     effectsNav.replaceChildren(...ordered.map((rec) => {
       const item = document.createElement("li");
@@ -590,9 +574,6 @@
       button.type = "button";
       button.textContent = rec.fx.title;
       button.addEventListener("click", () => {
-        scrollSpyLock.lock();
-        preferred = rec;
-        setCurrent(rec);
         rec.card.focus({ preventScroll: true });
         rec.card.scrollIntoView({ block: "start" });
       });
@@ -600,23 +581,6 @@
       rec.navItem = item;
       return item;
     }));
-
-    if (!("IntersectionObserver" in window)) return;
-    const visible = new Set();
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) visible.add(entry.target);
-        else visible.delete(entry.target);
-      }
-      if (scrollSpyLock.locked) return;
-      // A jump can land beside another card or stop at the end of the page.
-      if (preferred && !preferred.card.hidden && visible.has(preferred.card)) {
-        setCurrent(preferred);
-      } else {
-        setCurrent(records.find(({ card }) => !card.hidden && visible.has(card)));
-      }
-    }, { rootMargin: "-80px 0px -30% 0px", threshold: 0 });
-    records.forEach(({ card }) => observer.observe(card));
   }
 
   // ── Zoom Lightbox ───────────────────────────────────────────────────────
@@ -766,7 +730,6 @@
       rec.card.hidden = !show;
       if (rec.navItem) {
         rec.navItem.hidden = !show;
-        if (!show) rec.navItem.firstElementChild.removeAttribute("aria-current");
       }
       if (show) visibleCount += 1;
       syncCardPlayback(rec);

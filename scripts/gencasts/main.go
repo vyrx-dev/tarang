@@ -148,7 +148,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Starts with glyph pairs swapped, then slides and flashes them home",
 		Snippet:  "tarang.New(text, effects.ErrorCorrect())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#e74c3c", "#45bf55", "#8a008a", "#00d1ff"},
 	},
 	"expand": {
@@ -238,7 +238,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Types text line by line like a dot-matrix printer",
 		Snippet:  "tarang.New(text, effects.Print())",
 		Duration: 1400 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#02b8bd", "#c1f0e3", "#00ffa0"},
 	},
 	"rain": {
@@ -256,7 +256,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Reveals glyphs in a seeded random order",
 		Snippet:  "tarang.New(text, effects.RandomSequence())",
 		Duration: 1100 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"rings": {

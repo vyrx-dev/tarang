@@ -10,9 +10,10 @@ import (
 const tteTickRate = 60
 
 // tteLerpChannel interpolates one 8-bit RGB channel using round-half-to-even
-// to match Python's Gradient._interpolate_rgb.
+// to match Python's Gradient._interpolate_rgb identically across amd64 and
+// arm64 (the explicit float64 conversion prevents FMA contraction).
 func tteLerpChannel(a, b uint8, f float64) uint8 {
-	v := math.RoundToEven(float64(a) + (float64(b)-float64(a))*f)
+	v := math.RoundToEven(float64(a) + float64((float64(b)-float64(a))*f))
 	if v < 0 {
 		return 0
 	}
@@ -131,9 +132,9 @@ func tteAdjustBrightness(c tarang.Color, brightness float64) tarang.Color {
 		if lightness < 0.5 {
 			intensity = lightness * (1.0 + sat)
 		} else {
-			intensity = lightness + sat - lightness*sat
+			intensity = lightness + sat - float64(lightness*sat)
 		}
-		scaled := 2.0*lightness - intensity
+		scaled := float64(2.0*lightness) - intensity
 		outR = tteHueToRGB(scaled, intensity, hue+1.0/3.0)
 		outG = tteHueToRGB(scaled, intensity, hue)
 		outB = tteHueToRGB(scaled, intensity, hue-1.0/3.0)
@@ -154,13 +155,13 @@ func tteHueToRGB(p, q, t float64) float64 {
 		t -= 1.0
 	}
 	if t < 1.0/6.0 {
-		return p + (q-p)*6.0*t
+		return p + float64((q-p)*6.0*t)
 	}
 	if t < 0.5 {
 		return q
 	}
 	if t < 2.0/3.0 {
-		return p + (q-p)*(2.0/3.0-t)*6.0
+		return p + float64((q-p)*(2.0/3.0-t)*6.0)
 	}
 	return p
 }

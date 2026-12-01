@@ -12,26 +12,49 @@
   ];
 
   const DOC_PAGES = [
-    { slug: "overview", title: "Overview", file: "content/README.md", repoPath: "README.md" },
-    { slug: "integration", title: "Integration", file: "content/INTEGRATION.md", repoPath: "docs/INTEGRATION.md" },
-    { slug: "effects", title: "Effects", file: "content/EFFECTS.md", repoPath: "docs/EFFECTS.md" },
-    { slug: "api", title: "API Reference", file: "content/API.md", repoPath: "docs/API.md" },
-    { slug: "architecture", title: "Architecture", file: "content/ARCHITECTURE.md", repoPath: "docs/ARCHITECTURE.md" },
-    { slug: "performance", title: "Performance", file: "content/PERF-BUDGETS.md", repoPath: "docs/PERF-BUDGETS.md" },
+    { slug: "overview", title: "Overview", repoPath: "README.md" },
+    { slug: "getting-started", title: "Getting started", repoPath: "docs/GETTING-STARTED.md", group: "Guide" },
+    { slug: "configuration", title: "Configuration", repoPath: "docs/CONFIGURATION.md", group: "Guide" },
+    { slug: "styling-and-timing", title: "Styling and timing", repoPath: "docs/STYLING-AND-TIMING.md", group: "Guide" },
+    { slug: "integration", title: "Host integration", repoPath: "docs/INTEGRATION.md", group: "Guide" },
+    { slug: "examples", title: "Recipes", repoPath: "docs/EXAMPLES.md", group: "Guide" },
+    { slug: "troubleshooting", title: "Troubleshooting", repoPath: "docs/TROUBLESHOOTING.md", group: "Guide" },
+    { slug: "effects", title: "Effects catalog", repoPath: "docs/EFFECTS.md", group: "Reference" },
+    { slug: "api", title: "API reference", repoPath: "docs/API.md", group: "Reference" },
+    { slug: "architecture", title: "Architecture", repoPath: "docs/ARCHITECTURE.md", group: "Internals" },
+    { slug: "performance", title: "Performance budgets", repoPath: "docs/PERF-BUDGETS.md", group: "Internals" },
   ];
-
-  const DOC_LINK_MAP = {
-    "readme.md": "overview",
-    "integration.md": "integration",
-    "docs/integration.md": "integration",
-    "effects.md": "effects",
-    "docs/effects.md": "effects",
-    "api.md": "api",
-    "docs/api.md": "api",
-    "architecture.md": "architecture",
-    "docs/architecture.md": "architecture",
-    "perf-budgets.md": "performance",
-    "docs/perf-budgets.md": "performance",
+  const DOC_LINK_MAP = Object.fromEntries(DOC_PAGES.map(({ repoPath, slug }) => [
+    repoPath.toLowerCase(), slug,
+  ]));
+  const DOC_HEADING_ALIASES = {
+    "overview/why-tarang": "getting-started",
+    "overview/effects": "effects",
+    "overview/hosts-and-accessibility": "integration",
+    "overview/performance": "performance",
+    "overview/faq": "troubleshooting",
+    "api/quick-start-standalone-9-lines": "overview/quick-start",
+    "api/quick-start-bubble-tea-v2-10-lines": "integration/embed-an-animated-status-line",
+    "api/core-options-tarangnew": "configuration",
+    "api/composition": "examples/chain-and-replay-effects",
+    "api/built-in-effects-githubcomvyrx-devtarangeffects": "effects",
+    "api/effect-registry": "effects/registry-and-composition",
+    "api/bubble-tea-v2-adapter-options-adaptersbubbletea": "integration/adapter-options",
+    "architecture/1-package-tree-and-dependency-rules": "architecture/packages-and-dependencies",
+    "architecture/2-core-types-and-signatures": "api",
+    "architecture/21-color-gradient-and-style-colorgo-stylego": "api/color-gradient-and-style",
+    "architecture/22-target-parsing-targetgo": "api/target-glyph-and-frame",
+    "architecture/23-frame-buffer-and-sgr-emission-framego": "architecture/cell-grid-and-ansi-encoding",
+    "architecture/24-effect-interface-and-combinators-effectgo": "api/effects-and-composition",
+    "architecture/25-player-and-options-playergo-envgo": "api/player-and-options",
+    "architecture/26-easing-easeeasego-and-effects-effectsgo": "api/ease",
+    "architecture/27-bubble-tea-v2-adapter-adaptersbubbleteamodelgo": "api/bubble-tea-v2-adapter",
+    "architecture/3-per-frame-data-flow": "architecture/per-frame-data-flow",
+    "architecture/4-lifecycle-state-machine": "configuration/resize-and-replay",
+    "architecture/5-buffer-ownership-concurrency-and-errors": "architecture/ownership-and-lifecycle",
+    "architecture/6-degradation-behavior": "configuration/respect-terminal-preferences",
+    "architecture/7-how-to-add-a-new-effect": "architecture/add-a-built-in-effect",
+    "performance/measured-effect-baselines-t10": "performance/reference-hardware-baseline",
   };
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -633,19 +656,28 @@
   // ── Docs Section ────────────────────────────────────────────────────────
 
   function renderDocsNav() {
-    docsNav.replaceChildren(
-      ...DOC_PAGES.map((page) => {
-        const li = document.createElement("li");
-        const a = document.createElement("a");
-        a.href = `#docs/${page.slug}`;
-        a.textContent = page.title;
-        const active = page.slug === state.docSlug;
-        a.className = active ? "is-active" : "";
-        if (active) a.setAttribute("aria-current", "page");
-        li.append(a);
-        return li;
-      })
-    );
+    const items = [];
+    let group;
+    for (const page of DOC_PAGES) {
+      if (page.group && page.group !== group) {
+        group = page.group;
+        const heading = document.createElement("li");
+        heading.className = "docs-nav-group";
+        heading.textContent = group;
+        items.push(heading);
+      }
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = `#docs/${page.slug}`;
+      link.textContent = page.title;
+      if (page.slug === state.docSlug) {
+        link.className = "is-active";
+        link.setAttribute("aria-current", "page");
+      }
+      item.append(link);
+      items.push(item);
+    }
+    docsNav.replaceChildren(...items);
   }
 
   function renderDocsPager(currentSlug) {
@@ -823,32 +855,33 @@
 
     root.querySelectorAll("a[href]").forEach((a) => {
       const href = a.getAttribute("href") || "";
-      if (!href || href.startsWith("#") || /^(https?:|mailto:)/i.test(href)) {
-        if (/^https?:/i.test(href)) {
-          a.target = "_blank";
-          a.rel = "noopener";
+      if (!href || href.startsWith("#docs/")) return;
+      if (href.startsWith("#")) {
+        a.setAttribute("href", `#docs/${page.slug}/${href.slice(1)}`);
+        return;
+      }
+
+      if (!/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href)) {
+        const repoBase = `${REPO_URL}/blob/main/`;
+        const resolved = new URL(href, repoBase + page.repoPath);
+        const repoPath = resolved.href.slice(repoBase.length).split(/[?#]/)[0];
+        const mapped = DOC_LINK_MAP[repoPath.toLowerCase()];
+        if (mapped) {
+          const heading = resolved.hash ? `/${resolved.hash.slice(1)}` : "";
+          a.setAttribute("href", `#docs/${mapped}${heading}`);
+          return;
         }
+        if (repoPath === "llms.txt") {
+          a.setAttribute("href", "llms.txt");
+        } else {
+          const repoURL = repoPath.endsWith("/")
+            ? resolved.href.replace("/blob/main/", "/tree/main/")
+            : resolved.href;
+          a.setAttribute("href", repoURL);
+        }
+      } else if (!/^(https?:|\/\/)/i.test(href)) {
         return;
       }
-
-      const clean = href.replace(/^\.\//, "").replace(/^\.\.\//, "");
-      const [filePart] = clean.split("#");
-      const mapped = DOC_LINK_MAP[filePart.toLowerCase()];
-      if (mapped) {
-        a.setAttribute("href", `#docs/${mapped}`);
-        return;
-      }
-
-      if (filePart.toLowerCase() === "llms.txt") {
-        a.setAttribute("href", "llms.txt");
-        a.target = "_blank";
-        a.rel = "noopener";
-        return;
-      }
-
-      const basePrefix = page.repoPath.startsWith("docs/") && !href.startsWith("../") ? "docs/" : "";
-      const repoRel = href.startsWith("../") ? href.replace(/^\.\.\//, "") : basePrefix + clean;
-      a.setAttribute("href", `${REPO_URL}/blob/main/${repoRel}`);
       a.target = "_blank";
       a.rel = "noopener";
     });
@@ -887,8 +920,11 @@
     renderDocsPager(page.slug);
     docsEditLink.href = `${REPO_URL}/blob/main/${page.repoPath}`;
 
+    const route = window.location.hash;
     let markdown = state.docCache.get(page.slug);
     if (markdown === undefined) {
+      state.docLoaded = null;
+      if (docsToc) docsToc.hidden = true;
       docsContent.innerHTML = '<p class="docs-loading">Loading documentation…</p>';
       try {
         const res = await fetch(page.file);
@@ -896,12 +932,15 @@
         markdown = await res.text();
         state.docCache.set(page.slug, markdown);
       } catch {
+        if (window.location.hash !== route) return;
         docsContent.innerHTML =
           '<p class="docs-loading">Could not load this page locally. Run the site build step or view the file on GitHub.</p>';
         if (docsToc) docsToc.hidden = true;
         return;
       }
     }
+
+    if (window.location.hash !== route) return;
 
     if (typeof window.marked !== "undefined" && typeof window.marked.parse === "function") {
       docsContent.innerHTML = window.marked.parse(markdown, { gfm: true, breaks: false });
@@ -917,7 +956,7 @@
     if (targetHeading) {
       // Wait for the freshly rendered headings to be laid out before scrolling.
       requestAnimationFrame(() => {
-        if (state.docSlug === page.slug) scrollToHeading(targetHeading);
+        if (window.location.hash === route) scrollToHeading(targetHeading);
       });
     } else {
       window.scrollTo({ top: 0 });
@@ -931,8 +970,10 @@
     if (raw === "main-content") return;
     const parts = raw.split("/").filter(Boolean);
     const targetSection = parts[0] === "docs" ? "docs" : "showcase";
-    const targetDoc = parts[1] || "overview";
-    const targetHeading = parts[2] || "";
+    const docKey = (parts[1] || "overview").toLowerCase();
+    const slug = DOC_LINK_MAP[docKey] || DOC_LINK_MAP[`docs/${docKey}`] || docKey;
+    const legacy = DOC_HEADING_ALIASES[`${slug}/${parts[2] || ""}`];
+    const [targetDoc, targetHeading = ""] = legacy ? legacy.split("/") : [slug, parts[2]];
 
     state.section = targetSection;
 

@@ -1,95 +1,101 @@
-# Tarang Public API
+# API reference
 
-Tarang is a Go text-animation library for TUIs. Pass text and an effect; advance time in your host render loop. The core module targets Go 1.24+; the Bubble Tea v2 adapter targets Go 1.26+.
+| Import path | Purpose |
+| --- | --- |
+| `github.com/vyrx-dev/tarang` | Player, effects interface, cell grids, and styling |
+| `github.com/vyrx-dev/tarang/ease` | Easing curves |
+| `github.com/vyrx-dev/tarang/effects` | Built-in effects and name registry |
+| `github.com/vyrx-dev/tarang/adapters/bubbletea` | Bubble Tea v2 adapter, in a separate module |
 
-## Quick Start (Standalone, 9 lines)
+## Player and options
 
-```go
-package main
+`tarang.New(text string, fx Effect, opts ...Option) *Player` creates and draws the initial frame. See [player configuration](CONFIGURATION.md) for all options and defaults.
 
-import (
-	"fmt"
-	"time"
-	"github.com/vyrx-dev/tarang"
-	"github.com/vyrx-dev/tarang/effects"
-)
+| Method on `*Player` | Result or side effect |
+| --- | --- |
+| `Advance(dt time.Duration) bool` | Steps an active effect. Returns whether the frame changed. |
+| `View() string` | Returns the cached ANSI view, rebuilding it when the frame changes. |
+| `AppendANSI(dst []byte) []byte` | Appends the ANSI frame to caller-owned storage. Retain the returned slice. |
+| `WriteANSI(w io.Writer) (int, error)` | Writes the ANSI frame and returns the writer's result. |
+| `Frame() *Frame` | Borrows the current cell grid until the next mutation. |
+| `Size() (width, height int)` | Reports the current grid size in cells. |
+| `Elapsed() time.Duration` | Reports time accumulated by `Advance` after clamping. |
+| `Done() bool`, `Paused() bool` | Report completion and pause state. |
+| `Pause()`, `Resume()` | Suspend or re-enable future advances. |
+| `Reset()`, `Resize(width, height int)`, `SetText(text string)` | Rewind, change grid dimensions, or replace the target text. See [resize and replay](CONFIGURATION.md#resize-and-replay). |
 
-func main() {
-	p := tarang.New("tarang", effects.Waves(), tarang.FromEnv())
-	for !p.Done() {
-		p.Advance(33 * time.Millisecond)
-		fmt.Printf("\r%s", p.View())
-		time.Sleep(33 * time.Millisecond)
-	}
-}
-```
+## Effects and composition
 
-## Quick Start (Bubble Tea v2, 10 lines)
+| Symbol | Contract |
+| --- | --- |
+| `Effect.Init(target Target, seed uint64)` | Set up the effect for the layout and seed. Allocate or reuse working storage here. |
+| `Effect.Step(dt time.Duration, dst *Frame) (changed, done bool)` | Update the effect and draw to `dst`. `dt == 0` is used to draw an initial frame. Report visible changes and completion independently. |
+| `Effect.Reset()` | Rewind to post-`Init` state for replay. |
+| `Sequence(effects ...Effect) Effect` | Play effects in order. |
+| `Parallel(effects ...Effect) Effect` | Run and composite effects in order on the same host loop. |
+| `effects.Names() []string` | Return a sorted copy of the canonical names. |
+| `effects.ByName(name string) (tarang.Effect, bool)` | Look up a fresh effect with default options. |
 
-```go
-type app struct{ banner bttarang.Model }
+Find constructors and option names in the [effect catalog](EFFECTS.md). See [composition](EXAMPLES.md#chain-and-replay-effects) and [custom effects](EXAMPLES.md#write-a-custom-effect) for usage.
 
-func newApp() app {
-	return app{banner: bttarang.New("tarang", effects.Slide(), bttarang.WithAutoEnv())}
-}
-func (a app) Init() tea.Cmd { return a.banner.Init() }
-func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmd tea.Cmd
-	a.banner, cmd = a.banner.Update(msg)
-	return a, cmd
-}
-func (a app) View() tea.View { return tea.NewView(a.banner.View()) }
-```
+## Target, glyph, and frame
 
-Import paths:
-- Core: `github.com/vyrx-dev/tarang`
-- Effects: `github.com/vyrx-dev/tarang/effects`
-- Easing: `github.com/vyrx-dev/tarang/ease`
-- Bubble Tea v2 adapter: `github.com/vyrx-dev/tarang/adapters/bubbletea` (separate Go module)
+`ParseTarget(text string, width, height int) Target` lays out text. `Target` exposes `Width`, `Height`, the original `Text`, and `Glyphs` in reading order. Each `Glyph` has `X`, `Y`, `Rune`, `Extra`, `Width`, and `Index`. A single-rune glyph uses `Rune`. A multi-rune glyph stores the cluster in `Extra`.
 
-## Core Options (`tarang.New`)
+`NewFrame(width, height int) *Frame` creates a space-filled grid. A `Cell` contains `Rune`, `Extra`, `Width`, and `Style`. A continuation cell has width zero.
 
-| Option | Default | Behavior |
-|---|---|---|
-| `WithSize(w, h int)` | `0, 0` (natural text bounds) | Clamps output frame to `w × h`; `<= 0` keeps natural axis |
-| `WithColorProfile(p ColorProfile)` | `ProfileTrueColor` | Sets `ProfileTrueColor`, `ProfileANSI256`, `ProfileANSI16`, or `ProfileNone` |
-| `WithSeed(seed uint64)` | `1` | Deterministic RNG seed passed to `Effect.Init` |
-| `WithReducedMotion(on bool)` | `false` | Renders static final text immediately (`Done() == true`) |
-| `WithMaxStep(dt time.Duration)` | `100ms` | Clamps large `dt` jumps in `Advance` |
-| `WithBaseStyle(s Style)` | zero `Style{}` | Default style for static / reduced-motion rendering |
-| `FromEnv()` | off | Applies `NO_COLOR`, `REDUCED_MOTION`, and `TERM=dumb` |
+| Method on `*Frame` | Result or side effect |
+| --- | --- |
+| `Width() int`, `Height() int` | Report dimensions. |
+| `At(x, y int) Cell` | Reads a cell by value. Returns a zero cell out of bounds. |
+| `Set(x, y int, c Cell)` | Writes a cell while keeping wide glyphs whole. Ignores out-of-bounds writes, continuation cells, and wide glyphs that would overrun the row. |
+| `SetRune(x, y int, r rune, style Style)` | Writes a one-column rune. |
+| `SetGlyph(x, y int, g Glyph, style Style)` | Writes a parsed glyph, preserving its width and cluster. |
+| `Clear(style Style)` | Fills the grid with styled spaces. |
+| `Resize(width, height int)` | Resizes and clears the grid, reusing capacity when possible. Negative dimensions become zero. |
+| `AppendANSI(dst []byte, profile ColorProfile) []byte` | Appends the frame as ANSI text. |
+| `WriteANSI(w io.Writer, profile ColorProfile) (int, error)` | Serializes and writes the frame. |
+| `String(profile ColorProfile) string` | Returns the frame as ANSI text. |
+| `PlainString() string` | Returns the text grid with all styles omitted. |
 
-## Composition
+Frame serializers separate rows with newlines and omit a trailing newline. The ANSI serializers reset active styling before line breaks and at the end of the frame.
 
-- `tarang.Sequence(e1, e2, ...)` plays effects back-to-back.
-- `tarang.Parallel(e1, e2, ...)` runs effects concurrently and composites non-empty cells in order.
+## Color, gradient, and style
 
-## Built-In Effects (`github.com/vyrx-dev/tarang/effects`)
+See [styling and timing](STYLING-AND-TIMING.md) for color construction, gradients, and the four `ColorProfile` values.
 
-The package ships 38 effects. Every effect is deterministic for a given seed and settles on the exact target text. Per-effect options and defaults live in [EFFECTS.md](EFFECTS.md).
+| Type | Constructors and methods |
+| --- | --- |
+| `Color` | `RGB(r, g, b uint8) Color`, `Hex(s string) (Color, bool)`, `MustHex(s string) Color`, `Lerp(to Color, t float64) Color`, `ToANSI16() uint8`, `ToANSI256() uint8` |
+| `Gradient` | `NewGradient(stops ...Color) Gradient`, `At(t float64) Color` |
+| `Style` | `WithFG(c Color) Style`, `WithBG(c Color) Style`, `WithAttr(a Attr) Style`, `IsZero() bool` |
+| `Attr` | `AttrBold`, `AttrDim`, `AttrItalic`, `AttrUnderline`, `AttrReverse` |
 
-- **Light and sweeps**: `Beams`, `ColorShift`, `Highlight`, `LaserEtch`, `Spotlights`, `Sweep`, `Wipe`
-- **Motion and geometry**: `Expand`, `MiddleOut`, `OrbitingVolley`, `Overflow`, `Pour`, `Rings`, `Slice`, `Slide`, `Spray`
-- **Retro and text**: `BinaryPath`, `Decrypt`, `ErrorCorrect`, `Print`, `RandomSequence`, `Typewriter`, `VHSTape`
-- **Particles and physics**: `BouncyBalls`, `Bubbles`, `Crumble`, `Fireworks`, `Scattered`, `Swarm`, `Unstable`
-- **Organic and weather**: `Burn`, `Rain`, `Smoke`, `Thunderstorm`, `Waves`
-- **Sci-fi and cosmic**: `Blackhole`, `Matrix`, `SynthGrid`
+## Ease
 
-### Effect Registry
+`ease.Func` is `func(t float64) float64`. All built-in curves accept normalized progress.
 
-```go
-names := effects.Names()          // sorted copy of all 38 canonical names
-fx, ok := effects.ByName("waves") // fresh default instance; false when unknown
-```
+| Family | Functions |
+| --- | --- |
+| Constant speed | `Linear` |
+| Quadratic | `InQuad`, `OutQuad`, `InOutQuad` |
+| Cubic | `InCubic`, `OutCubic`, `InOutCubic` |
+| Sinusoidal | `InOutSine` |
+| Overshoot and bounce | `OutBack`, `OutBounce` |
 
-`Names` returns lowercase canonical names such as `"waves"` and `"typewriter"`. `ByName` trims surrounding whitespace, lowercases its input, and returns a new default effect each call.
+## Bubble Tea v2 adapter
 
-## Bubble Tea v2 Adapter Options (`adapters/bubbletea`)
+`bubbletea.New(text string, fx tarang.Effect, opts ...Option) Model` returns an adapter model by value. See [adapter options](INTEGRATION.md#adapter-options) for defaults and [the lifecycle guide](INTEGRATION.md#finish-a-splash-or-switch-effects) for command handling.
 
-| Option | Default | Behavior |
-|---|---|---|
-| `WithFPS(fps int)` | `30` | Tick cadence clamped to `[1, 120]` |
-| `WithAutoResize(on bool)` | `false` | Resize player on `tea.WindowSizeMsg` |
-| `WithAutoEnv()` | off | Prepends `tarang.FromEnv()` to player options |
-| `WithClock(now func() time.Time)` | `time.Now` | Injectable clock for deterministic tests |
-| `WithPlayerOptions(opts ...tarang.Option)` | none | Forwards options to `tarang.New` |
+| Symbol | Contract |
+| --- | --- |
+| `Model.Init() tea.Cmd` | Schedules the first tick if active. |
+| `Model.Update(msg tea.Msg) (Model, tea.Cmd)` | Handles ticks and optional window resizing. Store the returned model and schedule its command. |
+| `Model.View() string` | Returns the underlying ANSI view. |
+| `Model.ID() int`, `Model.Done() bool`, `Model.Paused() bool` | Report the instance ID and playback state. |
+| `(*Model).Pause()` | Pauses and invalidates pending ticks. |
+| `(*Model).Resume() tea.Cmd`, `(*Model).Reset() tea.Cmd`, `(*Model).SetText(text string) tea.Cmd` | Resume or restart and return the next command if active. |
+| `(*Model).SetSize(width, height int)` | Resizes the underlying player. |
+| `Model.Player() *tarang.Player` | Returns the underlying player, useful for cell access. Use adapter methods for operations that affect tick scheduling. |
+| `TickMsg` | Carries `ID int`, `Tag int`, and `Time time.Time`. |
+| `DoneMsg` | Carries the finished model's `ID int`. |

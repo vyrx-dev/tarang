@@ -1,111 +1,124 @@
-# Tarang Effects
+# Effects catalog
 
-The `github.com/vyrx-dev/tarang/effects` package ships 38 built-in effects.
-Every effect is deterministic for a given seed, settles on the exact target
-text, and performs zero allocations per step after `Init`.
+The `effects` package provides 38 built-in effects. Preview them in the [live showcase](https://vyrx-dev.github.io/tarang/#showcase), then pick a constructor below. Each constructor accepts its own typed options. For example, `effects.Wipe(effects.WithWipeDirection(effects.LeftToRight))` changes the direction of a wipe.
 
-Names below are the Go constructors. The registry uses lowercase canonical
-names (`"waves"`, `"typewriter"`, ...).
-
-The **default gradient** is `#38bdf8 -> #818cf8 -> #f472b6` (cyan to indigo to
-pink). Options marked with a default are optional; passing an invalid value
-(such as a non-positive duration) keeps the default.
+The default timing column distinguishes fixed durations from native timelines. Native timing depends on the effect and often on the input. Non-positive duration options leave the current setting intact. See [duration and easing](STYLING-AND-TIMING.md#duration-and-easing) for how timing interacts with the host loop. Each constructor links to its Go source for the exact signature and palette.
 
 ## Registry and Composition
 
-```go
-names := effects.Names()          // sorted copy of all 38 canonical names
-fx, ok := effects.ByName("waves") // fresh default effect, false if unknown
-```
-
-```go
-fx := tarang.Sequence(effects.Wipe(), effects.Waves())
-fx  = tarang.Parallel(effects.Waves(), effects.ColorShift())
-```
-
-`Sequence` plays effects back-to-back, advancing with `dt = 0` when it switches
-children so no frame is skipped. `Parallel` advances every child into its own
-scratch frame and composites non-empty cells in argument order.
+`effects.Names()` returns a fresh sorted slice of the canonical lowercase names listed below. `effects.ByName(name)` trims surrounding whitespace, ignores case, and returns a fresh effect with defaults. It returns `nil, false` for unknown names. Use a constructor when you need typed options. See the [CLI banner recipe](EXAMPLES.md#animate-a-cli-banner) for a lookup example and [composition](EXAMPLES.md#chain-and-replay-effects) for `Sequence` and `Parallel`.
 
 ## Light and Sweeps
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `Beams` | Sweeps staggered horizontal and vertical light beams across the text | `WithBeamsDuration(1400ms)`, `WithBeamsGradient(default)`, `WithBeamsColor(#ffffff)` |
-| `ColorShift` | Moves a gradient wave across static glyphs | `WithColorShiftDuration(1500ms)`, `WithColorShiftLoop(false)`, `WithColorShiftDirection(LeftToRight)`, `WithColorShiftGradient(default)` |
-| `Highlight` | Sweeps a specular band across text drawn in its final gradient | `WithHighlightDuration(1200ms)`, `WithHighlightGradient(default)`, `WithHighlightColor(#ffffff)`, `WithHighlightDirection(Diagonal)`, `WithHighlightWidth(0.22)` |
-| `LaserEtch` | Etches glyphs row by row with a laser beam | `WithLaserEtchDuration(1600ms)`, `WithLaserEtchGradient(default)`, `WithLaserEtchBeamColor(#ff3366)` |
-| `Spotlights` | Roams soft circular lights over dimmed text | `WithSpotlightsDuration(1800ms)`, `WithSpotlightsGradient(default)`, `WithSpotlightsCount(3)` |
-| `Sweep` | Reveals text in two passes with a directional sweep | `WithSweepDuration(1400ms)`, `WithSweepGradient(default)`, `WithSweepDirection(LeftToRight)` |
-| `Wipe` | Directional reveal with a gradient edge | `WithWipeDuration(800ms)`, `WithWipeDirection(LeftToRight)`, `WithWipeEase(ease.InOutQuad)`, `WithWipeGradient(default)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`Beams`](../effects/beams.go) / `beams` | Sweeps staggered horizontal and vertical light beams across the text | Native 60 FPS | `WithBeamsDuration`, `WithBeamsGradient`, `WithBeamsColor` |
+| [`ColorShift`](../effects/colorshift.go) / `colorshift` | Cycles a gradient through glyphs held in place | Native 60 FPS | `WithColorShiftDuration`, `WithColorShiftLoop`, `WithColorShiftDirection`, `WithColorShiftGradient` |
+| [`Highlight`](../effects/highlight.go) / `highlight` | Sweeps a bright band across the settled text | Native 60 FPS | `WithHighlightDuration`, `WithHighlightGradient`, `WithHighlightColor`, `WithHighlightDirection`, `WithHighlightWidth` |
+| [`LaserEtch`](../effects/laseretch.go) / `laseretch` | Etches glyphs row by row with a laser beam | 1600 ms | `WithLaserEtchDuration`, `WithLaserEtchGradient`, `WithLaserEtchBeamColor` |
+| [`Spotlights`](../effects/spotlights.go) / `spotlights` | Roams soft circular lights over dimmed text | Native 60 FPS | `WithSpotlightsDuration`, `WithSpotlightsGradient`, `WithSpotlightsCount` |
+| [`Sweep`](../effects/sweep.go) / `sweep` | Reveals text in two passes with a directional sweep | Native 60 FPS | `WithSweepDuration`, `WithSweepGradient`, `WithSweepDirection` |
+| [`Wipe`](../effects/wipe.go) / `wipe` | Reveals groups of glyphs in a directional sweep | Native 60 FPS | `WithWipeDuration`, `WithWipeDirection`, `WithWipeEase`, `WithWipeGradient` |
+
+- **ColorShift**. Finite and radial by default. Enable looping explicitly. In loop mode, a positive duration sets the cycle length.
+- **Highlight**. Diagonal. Width is 8 steps per half-band. Peak brightness is derived from each base color.
+- **LaserEtch**. Red-pink beam (`#ff3366`).
+- **Spotlights**. 3 lights.
+- **Sweep**. First sweep starts at the right.
+- **Wipe**. Diagonal with circular ease-in-out.
 
 ## Motion and Geometry
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `Expand` | Grows glyphs outward from the canvas center | `WithExpandDuration(1100ms)`, `WithExpandEase(ease.OutCubic)`, `WithExpandGradient(default)` |
-| `MiddleOut` | Expands glyphs from the canvas center in two phases | `WithMiddleOutDuration(1300ms)`, `WithMiddleOutEase(ease.InOutCubic)`, `WithMiddleOutGradient(default)`, `WithMiddleOutVertical(false)` |
-| `OrbitingVolley` | Fires glyphs inward from four perimeter launchers | `WithOrbitingVolleyDuration(1800ms)`, `WithOrbitingVolleyGradient(default)`, `WithOrbitingVolleyLauncherColor(#f472b6)` |
-| `Overflow` | Scrolls shuffled rows upward before settling the real rows | `WithOverflowDuration(1500ms)`, `WithOverflowGradient(default)`, `WithOverflowCycles(3)` |
-| `Pour` | Slides glyphs in from outside the canvas in a serpentine sweep | `WithPourDuration(1400ms)`, `WithPourDirection(TopToBottom)`, `WithPourEase(ease.OutQuad)`, `WithPourGradient(default)` |
-| `Rings` | Disperses glyphs into concentric rings that spin and release | `WithRingsDuration(1800ms)`, `WithRingsGradient(default)`, `WithRingsCount(3)` |
-| `Slice` | Splits text in two halves and slides them together from opposite edges | `WithSliceDuration(1100ms)`, `WithSliceDirection(LeftToRight)`, `WithSliceEase(ease.OutCubic)`, `WithSliceGradient(default)` |
-| `Slide` | Slides rows or columns from an edge into place | `WithSlideDuration(900ms)`, `WithSlideDirection(LeftToRight)`, `WithSlideEase(ease.OutCubic)`, `WithSlideStagger(40ms)`, `WithSlideGradient(default)` |
-| `Spray` | Fires glyphs from a single edge nozzle along curved arcs | `WithSprayDuration(1300ms)`, `WithSprayGradient(default)`, `WithSprayEase(ease.OutCubic)`, `WithSprayDirection(LeftToRight)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`Expand`](../effects/expand.go) / `expand` | Moves glyphs outward from the canvas center | Native 60 FPS | `WithExpandDuration`, `WithExpandEase`, `WithExpandGradient` |
+| [`MiddleOut`](../effects/middleout.go) / `middleout` | Expands glyphs from the canvas center in two phases | Native 60 FPS | `WithMiddleOutDuration`, `WithMiddleOutEase`, `WithMiddleOutGradient`, `WithMiddleOutVertical` |
+| [`OrbitingVolley`](../effects/orbitingvolley.go) / `orbitingvolley` | Fires glyphs inward from four perimeter launchers | 1800 ms | `WithOrbitingVolleyDuration`, `WithOrbitingVolleyGradient`, `WithOrbitingVolleyLauncherColor` |
+| [`Overflow`](../effects/overflow.go) / `overflow` | Scrolls shuffled rows upward before settling the real rows | 1500 ms | `WithOverflowDuration`, `WithOverflowGradient`, `WithOverflowCycles` |
+| [`Pour`](../effects/pour.go) / `pour` | Slides glyphs in from outside the canvas in a serpentine sweep | Native 60 FPS | `WithPourDuration`, `WithPourDirection`, `WithPourEase`, `WithPourGradient` |
+| [`Rings`](../effects/rings.go) / `rings` | Disperses glyphs into concentric rings that spin and release | 1800 ms | `WithRingsDuration`, `WithRingsGradient`, `WithRingsCount` |
+| [`Slice`](../effects/slice.go) / `slice` | Splits text in two halves and slides them together from opposite edges | Native 60 FPS | `WithSliceDuration`, `WithSliceDirection`, `WithSliceEase`, `WithSliceGradient` |
+| [`Slide`](../effects/slide.go) / `slide` | Slides rows or columns from an edge into place | Native 60 FPS | `WithSlideDuration`, `WithSlideDirection`, `WithSlideEase`, `WithSlideStagger`, `WithSlideGradient` |
+| [`Spray`](../effects/spray.go) / `spray` | Fires glyphs from a single edge nozzle along curved arcs | Native 60 FPS | `WithSprayDuration`, `WithSprayGradient`, `WithSprayEase`, `WithSprayDirection` |
+
+- **Expand**. Quartic ease-in-out.
+- **MiddleOut**. Center row first, with `ease.InOutSine`. Use `WithMiddleOutVertical(true)` for column first.
+- **OrbitingVolley**. Pink launcher (`#f472b6`).
+- **Overflow**. 3 overflow passes.
+- **Pour**. Top edge with `ease.InQuad`.
+- **Rings**. 3 rings.
+- **Slice**. Vertical direction with exponential ease-in-out.
+- **Slide**. Left to right, `ease.InOutQuad`, and a two-tick stagger.
+- **Spray**. Right edge with exponential ease-out.
 
 ## Retro and Text
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `BinaryPath` | Sends 0/1 bit streams along Manhattan paths into each glyph | `WithBinaryPathDuration(1600ms)`, `WithBinaryPathGradient(default)`, `WithBinaryPathBitColor(#38bdf8)` |
-| `Decrypt` | Scrambles glyphs randomly before locking the text | `WithDecryptDuration(1200ms)`, `WithDecryptSymbols(ASCII)`, `WithDecryptRate(45ms)`, `WithDecryptGradient(default)` |
-| `ErrorCorrect` | Starts with glyph pairs swapped, then slides and flashes them home | `WithErrorCorrectDuration(1600ms)`, `WithErrorCorrectGradient(default)`, `WithErrorCorrectSwapRatio(0.35)`, `WithErrorCorrectErrorColor(#ef4444)`, `WithErrorCorrectFixedColor(#22c55e)` |
-| `Print` | Types text line by line like a dot-matrix printer | `WithPrintDuration(1400ms)`, `WithPrintGradient(default)`, `WithPrintHead('█')` |
-| `RandomSequence` | Reveals glyphs in a seeded random order | `WithRandomSequenceDuration(1100ms)`, `WithRandomSequenceGradient(default)`, `WithRandomSequenceHighlight(#ffffff)` |
-| `Typewriter` | Reveals glyphs sequentially with an optional cursor | `WithTypewriterDuration(800ms)`, `WithTypewriterCursor('▌')`, `WithTypewriterGradient(default)` |
-| `VHSTape` | Plays text back like an old tape with tracking glitches and snow | `WithVHSTapeDuration(1600ms)`, `WithVHSTapeGradient(default)`, `WithVHSTapeGlitchColor(#ff3366)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`BinaryPath`](../effects/binarypath.go) / `binarypath` | Sends 0/1 bit streams along Manhattan paths into each glyph | 1600 ms | `WithBinaryPathDuration`, `WithBinaryPathGradient`, `WithBinaryPathBitColor` |
+| [`Decrypt`](../effects/decrypt.go) / `decrypt` | Scrambles glyphs randomly before locking the text | Native 60 FPS | `WithDecryptDuration`, `WithDecryptSymbols`, `WithDecryptRate`, `WithDecryptGradient` |
+| [`ErrorCorrect`](../effects/errorcorrect.go) / `errorcorrect` | Animates swapped glyph pairs back to their correct positions | Native 60 FPS | `WithErrorCorrectDuration`, `WithErrorCorrectGradient`, `WithErrorCorrectSwapRatio`, `WithErrorCorrectErrorColor`, `WithErrorCorrectFixedColor` |
+| [`Print`](../effects/print.go) / `print` | Types text line by line like a dot-matrix printer | Native 60 FPS | `WithPrintDuration`, `WithPrintGradient`, `WithPrintHead` |
+| [`RandomSequence`](../effects/randomsequence.go) / `randomsequence` | Reveals glyphs in a seeded random order | Native 60 FPS | `WithRandomSequenceDuration`, `WithRandomSequenceGradient`, `WithRandomSequenceHighlight` |
+| [`Typewriter`](../effects/typewriter.go) / `typewriter` | Reveals glyphs sequentially with an optional cursor | 800 ms | `WithTypewriterDuration`, `WithTypewriterCursor`, `WithTypewriterGradient` |
+| [`VHSTape`](../effects/vhstape.go) / `vhstape` | Plays text back like an old tape with tracking glitches and snow | 1600 ms | `WithVHSTapeDuration`, `WithVHSTapeGradient`, `WithVHSTapeGlitchColor` |
+
+- **BinaryPath**. Cyan bits (`#38bdf8`).
+- **Decrypt**. Mixed ciphertext pool with a two-tick fast cadence.
+- **ErrorCorrect**. Swap ratio 0.1, clamped to [0.05, 1].
+- **Print**. Block print head (`█`).
+- **RandomSequence**. Fades in from black.
+- **Typewriter**. Bar cursor (`▌`). Pass rune zero to hide it.
+- **VHSTape**. Red glitch tint (`#ff3366`).
 
 ## Particles and Physics
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `BouncyBalls` | Drops glyphs as bouncing balls that morph back on landing | `WithBouncyBallsDuration(1400ms)`, `WithBouncyBallsGradient(default)`, `WithBouncyBallsSymbol('●')` |
-| `Bubbles` | Floats text in drifting bubble rings and pops them in turn | `WithBubblesDuration(1700ms)`, `WithBubblesGradient(default)`, `WithBubblesCount(4)` |
-| `Crumble` | Dissolves text into dust, vacuums it upward, and streams it back | `WithCrumbleDuration(1800ms)`, `WithCrumbleGradient(default)` |
-| `Fireworks` | Launches shells that burst near glyph clusters and settle them | `WithFireworksDuration(1800ms)`, `WithFireworksGradient(default)`, `WithFireworksShells(4)` |
-| `Scattered` | Starts glyphs at seeded random cells and converges them home | `WithScatteredDuration(1300ms)`, `WithScatteredEase(ease.OutBack)`, `WithScatteredGradient(default)` |
-| `Swarm` | Flies text in as small swarms that peel glyphs off | `WithSwarmDuration(1600ms)`, `WithSwarmGradient(default)`, `WithSwarmColor(#facc15)` |
-| `Unstable` | Jitters glyphs, explodes them outward, then pulls them home | `WithUnstableDuration(1700ms)`, `WithUnstableGradient(default)`, `WithUnstableColor(#ff6b35)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`BouncyBalls`](../effects/bouncyballs.go) / `bouncyballs` | Drops glyphs as bouncing balls that morph back on landing | Native 60 FPS | `WithBouncyBallsDuration`, `WithBouncyBallsGradient`, `WithBouncyBallsSymbol` |
+| [`Bubbles`](../effects/bubbles.go) / `bubbles` | Floats groups of glyphs inside bubbles that pop and release them | Native 60 FPS | `WithBubblesDuration`, `WithBubblesGradient`, `WithBubblesCount` |
+| [`Crumble`](../effects/crumble.go) / `crumble` | Dissolves text into dust, vacuums it upward, and streams it back | Native 60 FPS | `WithCrumbleDuration`, `WithCrumbleGradient` |
+| [`Fireworks`](../effects/fireworks.go) / `fireworks` | Bursts shells over the canvas and drops glyphs into place | Native 60 FPS | `WithFireworksDuration`, `WithFireworksGradient`, `WithFireworksShells` |
+| [`Scattered`](../effects/scattered.go) / `scattered` | Starts glyphs at seeded random cells and converges them home | Native 60 FPS | `WithScatteredDuration`, `WithScatteredEase`, `WithScatteredGradient` |
+| [`Swarm`](../effects/swarm.go) / `swarm` | Flies text in as small swarms that peel glyphs off | 1600 ms | `WithSwarmDuration`, `WithSwarmGradient`, `WithSwarmColor` |
+| [`Unstable`](../effects/unstable.go) / `unstable` | Jitters glyphs, explodes them outward, then pulls them home | 1700 ms | `WithUnstableDuration`, `WithUnstableGradient`, `WithUnstableColor` |
+
+- **BouncyBalls**. Seeded choice of ball symbols.
+- **Bubbles**. Seeded group sizes from 5 to 20 glyphs, with a shorter final group when needed.
+- **Fireworks**. Shells group about 5% of glyphs each, with at least one glyph per shell.
+- **Scattered**. Back ease-in-out.
+- **Swarm**. Yellow swarm (`#facc15`).
+- **Unstable**. Orange heat tint (`#ff6b35`).
 
 ## Organic and Weather
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `Burn` | Ignites text from the bottom and cools glyphs back into place | `WithBurnDuration(1600ms)`, `WithBurnGradient(default)`, `WithBurnFlameGradient(#fffbeb -> #facc15 -> #f97316 -> #dc2626)` |
-| `Rain` | Drops glyphs from the top edge into target cells | `WithRainDuration(1200ms)`, `WithRainEase(ease.OutQuad)`, `WithRainDropColor(#38bdf8)`, `WithRainGradient(default)` |
-| `Smoke` | Expands a smoke front from a seeded origin, revealing glyphs | `WithSmokeDuration(1600ms)`, `WithSmokeGradient(default)`, `WithSmokeColor(#94a3b8)` |
-| `Thunderstorm` | Dims text under rain, then strikes it with lightning | `WithThunderstormDuration(1800ms)`, `WithThunderstormGradient(default)`, `WithThunderstormBoltColor(#fef08a)`, `WithThunderstormRainColor(#60a5fa)` |
-| `Waves` | Sinusoidal block-wave crest sweeps across the text | `WithWavesDuration(1200ms)`, `WithWavesCount(2)`, `WithWavesWaveGradient(#facc15 -> #38bdf8 -> #818cf8)`, `WithWavesGradient(default)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`Burn`](../effects/burn.go) / `burn` | Ignites glyphs and cools them into the final text | Native 60 FPS | `WithBurnDuration`, `WithBurnGradient`, `WithBurnFlameGradient` |
+| [`Rain`](../effects/rain.go) / `rain` | Drops symbols from the top and fades them into target glyphs | Native 60 FPS | `WithRainDuration`, `WithRainEase`, `WithRainDropColor`, `WithRainGradient` |
+| [`Smoke`](../effects/smoke.go) / `smoke` | Expands a smoke front from a seeded origin, revealing glyphs | 1600 ms | `WithSmokeDuration`, `WithSmokeGradient`, `WithSmokeColor` |
+| [`Thunderstorm`](../effects/thunderstorm.go) / `thunderstorm` | Dims text under rain, then strikes it with lightning | 1800 ms | `WithThunderstormDuration`, `WithThunderstormGradient`, `WithThunderstormBoltColor`, `WithThunderstormRainColor` |
+| [`Waves`](../effects/waves.go) / `waves` | Ripples block-symbol waves outward from the center | Native 60 FPS | `WithWavesDuration`, `WithWavesCount`, `WithWavesWaveGradient`, `WithWavesGradient` |
+
+- **Rain**. Quartic ease-in and a seeded blue drop palette.
+- **Smoke**. Blue-gray smoke (`#94a3b8`).
+- **Thunderstorm**. Pale yellow bolt (`#fef08a`) and blue rain (`#60a5fa`).
+- **Waves**. 7 cycles per glyph.
 
 ## Sci-Fi and Cosmic
 
-| Effect | Description | Options (default) |
-|---|---|---|
-| `Blackhole` | Scatters text into stars, forms an event horizon, then explodes glyphs home | `WithBlackholeDuration(1900ms)`, `WithBlackholeGradient(default)`, `WithBlackholeStarColor(#fef08a)` |
-| `Matrix` | Falling digital rain resolves into the target text | `WithMatrixDuration(1800ms)`, `WithMatrixGradient(default)`, `WithMatrixRainColor(#22c55e)`, `WithMatrixHeadColor(#ecfdf5)` |
-| `SynthGrid` | Expands a synthwave wireframe grid that dissolves into text | `WithSynthGridDuration(1700ms)`, `WithSynthGridGradient(default)`, `WithSynthGridGridColor(#e879f9)` |
+| Constructor / registry name | What it does | Default timing | Options |
+| --- | --- | --- | --- |
+| [`Blackhole`](../effects/blackhole.go) / `blackhole` | Draws stars to an event horizon, then bursts them into text | Native 60 FPS | `WithBlackholeDuration`, `WithBlackholeGradient`, `WithBlackholeStarColor` |
+| [`Matrix`](../effects/matrix.go) / `matrix` | Falling digital rain resolves into the target text | Native 60 FPS | `WithMatrixDuration`, `WithMatrixGradient`, `WithMatrixRainColor`, `WithMatrixHeadColor` |
+| [`SynthGrid`](../effects/synthgrid.go) / `synthgrid` | Expands a synthwave wireframe grid that dissolves into text | 1700 ms | `WithSynthGridDuration`, `WithSynthGridGradient`, `WithSynthGridGridColor` |
+
+- **Blackhole**. White event horizon border.
+- **Matrix**. 15-second native rain phase before fill and resolve.
+- **SynthGrid**. Pink wireframe (`#e879f9`).
 
 ## Shared Types
 
-Directions come from `effects.Direction`:
+`effects.Direction` has five constants. `LeftToRight`, `RightToLeft`, `TopToBottom`, and `BottomToTop` describe the axis and orientation. `Diagonal` selects diagonal grouping or travel. The exact path depends on the effect. For example, on `Pour` the direction selects the entry edge, while on `Slice` it selects the split axis.
 
-```go
-effects.LeftToRight
-effects.RightToLeft
-effects.TopToBottom
-effects.BottomToTop
-effects.Diagonal
-```
-
-Easing functions come from `github.com/vyrx-dev/tarang/ease` and are accepted by
-the options that end in `Ease`.
+Options ending in `Ease` accept an `ease.Func`. Options ending in `Gradient` accept a `tarang.Gradient`. Empty gradients have effect-specific behavior, so use the player's color profile when you want to disable colors across all effects.

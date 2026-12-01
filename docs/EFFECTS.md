@@ -2,14 +2,15 @@
 
 The `effects` package ships 38 built-in effects. Preview them in the [live showcase](https://vyrx-dev.github.io/tarang/#showcase), then pick a constructor below. Every constructor takes typed options, so `effects.Wipe(effects.WithWipeDirection(effects.LeftToRight))` changes the direction of a wipe.
 
-Thirty-seven effects run on native 60 FPS timelines ported from terminaltexteffects, so their length depends on the text, the canvas, and the seed. `Typewriter` is the exception: it reveals over a fixed 800 ms. Passing a duration option scales an effect to a fixed length instead. Non-positive durations are ignored and keep the current setting. See [duration and easing](STYLING-AND-TIMING.md#duration-and-easing) for how timing interacts with the host loop. Each constructor links to its Go source for the exact signature and palette.
+Thirty-seven effects run on native 60 FPS timelines ported from terminaltexteffects, so their length depends on the text, the canvas, and the seed. `Typewriter` is the exception: it reveals over a fixed 800 ms. Passing a positive duration option scales a finite effect to that fixed length instead (in looping `ColorShift`, it sets the length of one cycle and keeps running). Non-positive durations are ignored and keep the current setting. See [duration and easing](STYLING-AND-TIMING.md#duration-and-easing) for how timing interacts with the host loop. Each constructor links to its Go source for the exact signature and palette.
 
 ## Registry and Composition
 
 `effects.Names()` returns a fresh sorted slice of the canonical lowercase names listed below. `effects.ByName(name)` trims surrounding whitespace, ignores case, and returns a fresh effect with defaults. It returns `nil, false` for unknown names. Use a constructor when you need typed options. See the [CLI banner recipe](EXAMPLES.md#animate-a-cli-banner) for a lookup example and [composition](EXAMPLES.md#chain-and-replay-effects) for `Sequence` and `Parallel`.
 
 ```go
-fx, ok := effects.ByName("matrix")
+name := "matrix"
+fx, ok := effects.ByName(name)
 if !ok {
 	return fmt.Errorf("unknown effect %q", name)
 }
@@ -28,7 +29,7 @@ if !ok {
 | [`Wipe`](../effects/wipe.go) / `wipe` | Reveals groups of glyphs behind a directional bright edge | Native 60 FPS | `WithWipeDuration`, `WithWipeDirection`, `WithWipeEase`, `WithWipeGradient` |
 
 - **Beams**. Final stops `#8A008A`, `#00D1FF`, and `#FFFFFF`. The beam ramp cycles `#FFFFFF`, `#00D1FF`, and `#8A008A`. `WithBeamsColor` replaces that ramp with one flash color.
-- **ColorShift**. Seven rainbow stops: `#e81416`, `#ffa500`, `#faeb36`, `#79c314`, `#487de7`, `#4b369d`, `#70369d`. The gradient travels radially from the text center unless you set a direction. Finite mode runs three cycles and a final fade; loop mode never finishes.
+- **ColorShift**. Seven rainbow stops: `#e81416`, `#ffa500`, `#faeb36`, `#79c314`, `#487de7`, `#4b369d`, `#70369d`. The gradient travels radially from the text center unless you set a direction. Finite mode runs three cycles and a final fade; in loop mode, a positive duration sets the length of one cycle and the effect keeps running.
 - **Highlight**. Diagonal groups from bottom-left to top-right. The band is 8 gradient steps per half and eases with in-out-circ. By default each glyph brightens its own base color by 1.75; `WithHighlightColor` replaces that derived peak.
 - **LaserEtch**. Beam ramps from `#FFFFFF` to `#376cff`. Sparks use `#FFFFFF`, `#ffe680`, `#ff7b00`, and `#1a0900`, while cooling glyphs run `#ffe680` to `#ff7b00`. Etched glyphs settle into the vertical `#8A008A`, `#00D1FF`, `#FFFFFF` ramp. The scene carries 2000 pooled spark particles.
 - **Spotlights**. 3 lights by default. Stops are `#ab48ff`, `#e7b2b2`, and `#fffebd`; unlit text sits at 20% brightness. Counts below 1 clamp to 1.
@@ -65,7 +66,7 @@ fx := effects.Wipe(
 | [`Rings`](../effects/rings.go) / `rings` | Disperses glyphs into concentric rings that spin and dissolve | Native 60 FPS | `WithRingsDuration`, `WithRingsGradient`, `WithRingsCount` |
 | [`Slice`](../effects/slice.go) / `slice` | Splits text in two halves and slides them together from opposite edges | Native 60 FPS | `WithSliceDuration`, `WithSliceDirection`, `WithSliceEase`, `WithSliceGradient` |
 | [`Slide`](../effects/slide.go) / `slide` | Slides rows or columns from an edge into place | Native 60 FPS | `WithSlideDuration`, `WithSlideDirection`, `WithSlideEase`, `WithSlideStagger`, `WithSlideGradient` |
-| [`Spray`](../effects/spray.go) / `spray` | Fires glyphs from a single edge nozzle along curved arcs | Native 60 FPS | `WithSprayDuration`, `WithSprayGradient`, `WithSprayEase`, `WithSprayDirection` |
+| [`Spray`](../effects/spray.go) / `spray` | Fires glyphs from a single edge nozzle into place | Native 60 FPS | `WithSprayDuration`, `WithSprayGradient`, `WithSprayEase`, `WithSprayDirection` |
 
 - **Expand**. In-out-quart travel from the canvas center. Stops are `#8A008A`, `#00D1FF`, and `#FFFFFF`.
 - **MiddleOut**. Center row first, with `ease.InOutSine`. Stops are `#8A008A`, `#00D1FF`, and `#FFFFFF`; glyphs start white. Set `WithMiddleOutVertical(true)` for center column first.
@@ -107,7 +108,7 @@ fx := effects.Slide(
 - **Decrypt**. Ciphertext pool runs printable ASCII, block elements, box drawing, and Latin-1 symbols. Cipher colors are `#008000`, `#00cb00`, `#00ff00`; decrypted glyphs settle into `#eda000`. Fast frames last 2 ticks unless `WithDecryptRate` sets another cadence. An empty symbol slice is ignored.
 - **ErrorCorrect**. Swap ratio 0.1, clamped to [0.05, 1]; NaN keeps 0.1. Error color is `#e74c3c`, landing flash `#45bf55`, and the final ramp is `#8A008A`, `#00D1FF`, `#FFFFFF`.
 - **Print**. Block print head `█`. Stops are `#02b8bd`, `#c1f0e3`, and `#00ffa0`. A zero rune hides the head.
-- **RandomSequence**. Glyphs fade in from `#000000` over eight frames. Stops are `#8A008A`, `#00D1FF`, and `#FFFFFF`.
+- **RandomSequence**. Glyphs fade in from `#000000` across eight gradient steps held for eight ticks each. Stops are `#8A008A`, `#00D1FF`, and `#FFFFFF`.
 - **Typewriter**. 800 ms reveal, bar cursor `▌`, and the cyan-to-pink `#38bdf8`, `#818cf8`, `#f472b6` ramp. Pass rune zero to hide the cursor.
 - **VHSTape**. Playback runs 600 glitch frames, then noise and redraw. Settled stops are `#ab48ff`, `#e7b2b2`, and `#fffebd`. Glitch lines cycle white, red, green, blue, and white; snow uses `#`, `*`, `.`, and `:`. `WithVHSTapeGlitchColor` replaces the glitch ramps with one color when the color is set.
 
@@ -165,7 +166,7 @@ fx := effects.Bubbles(effects.WithBubblesCount(6))
 
 - **Burn**. Flame ramp `#ffffff`, `#fff75d`, `#fe650d`, `#8A003C`, `#510100`; glyphs start `#837373` and cool into `#00c3ff` to `#ffff1c`. Smoke runs `#504F4F` to `#C7C7C7`.
 - **Rain**. Quartic ease-in fall with symbols `o`, `.`, `,`, `*`, and `|`. Drops use eight seeded blues from `#00315C` to `#E3EFFC`; text settles into `#488bff`, `#b2e7de`, `#57eaf7`.
-- **Smoke**. Starts `#7a7a7a` and settles into `#8a008a`, `#00d1ff`, `#ffffff`. Density ramp is `░`, `▒`, `▓`, `▒`, `░`. An unset `WithSmokeColor` leaves text and smoke unstyled until they settle.
+- **Smoke**. Starts `#7a7a7a` and settles into `#8a008a`, `#00d1ff`, `#ffffff`. Density ramp is `░`, `▒`, `▓`, `▒`, `░`. Passing an unset color to `WithSmokeColor` clears the initial text tint while smoke glyphs keep their computed color ramp.
 - **Thunderstorm**. A 12 second storm with bolt `#68a3e8`, rain `#aaaaff`, glow `#ef5411`, and sparks `#ff4d00`. Text settles into `#8a008a`, `#00d1ff`, `#ffffff`.
 - **Waves**. 7 wave cycles per glyph. Wave ramp is `#f0ff65`, `#ffb102`, `#31a0d4`, `#ffb102`, `#f0ff65`; final stops are `#ffb102`, `#31a0d4`, `#f0ff65`. Counts below 1 clamp to 1.
 
@@ -188,9 +189,9 @@ fx := effects.Thunderstorm(
 | [`Matrix`](../effects/matrix.go) / `matrix` | Falling digital rain resolves into the target text | Native 60 FPS | `WithMatrixDuration`, `WithMatrixGradient`, `WithMatrixRainColor`, `WithMatrixHeadColor` |
 | [`SynthGrid`](../effects/synthgrid.go) / `synthgrid` | Expands a synthwave wireframe grid that dissolves into text | Native 60 FPS | `WithSynthGridDuration`, `WithSynthGridGradient`, `WithSynthGridGridColor` |
 
-- **Blackhole**. Stars draw from `#ffcc0d`, `#ff7326`, `#ff194d`, `#bf2669`, `#702a8c`, and `#049dbf`; the event horizon border is `#ffffff`. Glyphs burst into `#8a008a`, `#00d1ff`, `#ffffff`. An unset star color renders the starfield and border unstyled.
+- **Blackhole**. The initial starfield draws from `#4a4a4d` through `#ffffff`, with a `#ffffff` event horizon border. The collapsed point and explosion cycle `#ffcc0d`, `#ff7326`, `#ff194d`, `#bf2669`, `#702a8c`, and `#049dbf`, then glyphs burst into `#8a008a`, `#00d1ff`, `#ffffff`. An unset star color renders the starfield and border unstyled.
 - **Matrix**. A 15 second native rain phase precedes fill and resolve. Rain ramps `#92be92` to `#185318` with head `#dbffdb`; resolved text settles `#92be92` to `#336b33`.
-- **SynthGrid**. Wireframe grid ramps `#cc00cc` to `#ffffff`; revealed text settles into `#8a008a`, `#00d1ff`, `#ffffff`. Grid cells cycle `░`, `▒`, `▓`.
+- **SynthGrid**. The wireframe grid draws `─` and `│` across `#cc00cc` to `#ffffff`; the text reveal randomly samples `░`, `▒`, and `▓` before settling into `#8a008a`, `#00d1ff`, `#ffffff`.
 
 ```go
 fx := effects.Matrix(

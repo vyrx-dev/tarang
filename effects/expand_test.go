@@ -6,39 +6,107 @@ import (
 	"time"
 
 	"github.com/vyrx-dev/tarang"
+	"github.com/vyrx-dev/tarang/ease"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func TestExpandTerminatesAndResets(t *testing.T) {
-	newPlayer := func() *tarang.Player {
-		return tarang.New("amit",
-			effects.Expand(effects.WithExpandDuration(400*time.Millisecond)),
-			tarang.WithSeed(7),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
+// expandTick is one terminaltexteffects frame at its native 60 FPS rate.
+const expandTick = time.Second / 60
+
+// expandPlayer returns a native-timing player whose Advance calls are not
+// clamped, so a single expandTick call advances exactly one TTE tick.
+func expandPlayer(text string, fx tarang.Effect, opts ...tarang.Option) *tarang.Player {
+	return tarang.New(text, fx, append([]tarang.Option{
+		tarang.WithSeed(7),
+		tarang.WithMaxStep(time.Second),
+	}, opts...)...)
+}
+
+func TestExpandNativeFrames(t *testing.T) {
+	p := expandPlayer("ab", effects.Expand())
+
+	// TTE's canvas center for a 2x1 canvas is the left cell; both glyphs start
+	// there and the higher ID wins, so the first frame shows only "b".
+	if got := p.Frame().PlainString(); got != "b " {
+		t.Fatalf("tick 1 = %q, want %q", got, "b ")
+	}
+	if p.Done() {
+		t.Fatal("finished on the first tick")
 	}
 
-	p := newPlayer()
-	p.Advance(200 * time.Millisecond)
-	mid := p.View()
-	driveToDone(t, p)
-	if got := p.View(); got != "amit" {
-		t.Fatalf("final view = %q, want %q", got, "amit")
+	p.Advance(expandTick)
+	if got := p.Frame().PlainString(); got != "ab" {
+		t.Fatalf("tick 2 = %q, want %q", got, "ab")
+	}
+	if p.Done() {
+		t.Fatal("finished before the third tick")
 	}
 
-	p.Reset()
-	if got := p.View(); got == "amit" {
-		t.Fatal("Reset left the settled text in place")
+	p.Advance(expandTick)
+	if p.Done() {
+		t.Fatal("finished while the final frame was still being shown")
 	}
-	p.Advance(200 * time.Millisecond)
-	if got := p.View(); got != mid {
-		t.Fatalf("view after Reset = %q, want %q", got, mid)
+	if got := p.View(); got != "\x1b[38;2;138;0;138mab\x1b[0m" {
+		t.Fatalf("final view = %q, want the first spectrum color", got)
 	}
 
-	other := newPlayer()
-	other.Advance(200 * time.Millisecond)
-	if got := other.View(); got != mid {
-		t.Fatalf("same-seed mid view = %q, want %q", got, mid)
+	p.Advance(expandTick)
+	if !p.Done() {
+		t.Fatal("did not report completion after the final frame")
+	}
+}
+
+func TestExpandNativeDurationDefault(t *testing.T) {
+	native := expandPlayer("abcd", effects.Expand())
+	explicitZero := expandPlayer("abcd", effects.Expand(effects.WithExpandDuration(0)))
+
+	for tick := 1; tick <= 8; tick++ {
+		if got, want := explicitZero.View(), native.View(); got != want {
+			t.Fatalf("tick %d: WithExpandDuration(0) view = %q, want %q", tick, got, want)
+		}
+		if got, want := explicitZero.Done(), native.Done(); got != want {
+			t.Fatalf("tick %d: WithExpandDuration(0) done = %v, want %v", tick, got, want)
+		}
+		native.Advance(expandTick)
+		explicitZero.Advance(expandTick)
+	}
+	if !native.Done() {
+		t.Fatal("native expand did not finish within eight ticks")
+	}
+}
+
+func TestExpandDurationScaling(t *testing.T) {
+	p := expandPlayer("ab", effects.Expand(effects.WithExpandDuration(400*time.Millisecond)))
+	if p.Done() {
+		t.Fatal("finished before any time elapsed")
+	}
+	p.Advance(399 * time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	if got := p.Frame().PlainString(); got != "ab" {
+		t.Fatalf("final plain = %q, want %q", got, "ab")
+	}
+}
+
+func TestExpandSingleGlyphDuration(t *testing.T) {
+	// A glyph already at the canvas center completes after one tick, which must
+	// still wait for an explicit duration.
+	p := expandPlayer("a", effects.Expand(effects.WithExpandDuration(200*time.Millisecond)), tarang.WithSize(1, 1))
+	if p.Done() {
+		t.Fatal("single glyph finished at t=0")
+	}
+	p.Advance(199 * time.Millisecond)
+	if p.Done() {
+		t.Fatal("single glyph finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("single glyph did not finish at the configured duration")
 	}
 }
 
@@ -56,10 +124,7 @@ func TestExpandEmptyText(t *testing.T) {
 
 func TestExpandWideGlyphs(t *testing.T) {
 	const text = "你👨‍👩‍👧‍👦"
-	p := tarang.New(text,
-		effects.Expand(effects.WithExpandDuration(200*time.Millisecond)),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
+	p := expandPlayer(text, effects.Expand())
 	driveToDone(t, p)
 
 	want := tarang.New(text, nil).Frame().PlainString()
@@ -69,65 +134,101 @@ func TestExpandWideGlyphs(t *testing.T) {
 	checkWideCellInvariant(t, p.Frame())
 }
 
-func TestExpandOptions(t *testing.T) {
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Expand(effects.WithExpandDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1099*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1100ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1100ms default duration")
-		}
-	})
+func TestExpandTinyBounds(t *testing.T) {
+	for _, b := range []struct {
+		name string
+		w, h int
+	}{
+		{"1x1", 1, 1},
+		{"2x1", 2, 1},
+	} {
+		t.Run(b.name, func(t *testing.T) {
+			p := expandPlayer("你好a", effects.Expand(), tarang.WithSize(b.w, b.h))
+			driveToDone(t, p)
+			want := tarang.New("你好a", nil, tarang.WithSize(b.w, b.h)).Frame().PlainString()
+			if got := p.Frame().PlainString(); got != want {
+				t.Fatalf("final plain = %q, want %q", got, want)
+			}
+			checkWideCellInvariant(t, p.Frame())
+		})
+	}
+}
 
-	t.Run("nil ease keeps default", func(t *testing.T) {
-		fx := effects.Expand(
-			effects.WithExpandDuration(100*time.Millisecond),
-			effects.WithExpandEase(nil),
-			effects.WithExpandGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		fx.Step(0, f)
-		if got := f.PlainString(); got != " b" {
-			t.Fatalf("t=0 frame = %q, want glyphs stacked at the center", got)
-		}
-		if _, dn := fx.Step(100*time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the configured duration")
-		}
-	})
+func TestExpandEase(t *testing.T) {
+	linear := expandPlayer("abcd", effects.Expand(effects.WithExpandEase(ease.Linear)))
+	native := expandPlayer("abcd", effects.Expand())
+	nilEase := expandPlayer("abcd", effects.Expand(effects.WithExpandEase(nil)))
 
-	t.Run("fades from first stop", func(t *testing.T) {
-		g := tarang.NewGradient(tarang.RGB(255, 0, 0), tarang.RGB(0, 0, 255))
-		p := tarang.New("ab",
-			effects.Expand(
-				effects.WithExpandDuration(100*time.Millisecond),
-				effects.WithExpandGradient(g),
-			),
-		)
-		if got := p.View(); got != " \x1b[38;2;255;0;0mb\x1b[0m" {
-			t.Fatalf("t=0 view = %q, want the first gradient stop", got)
-		}
-		p.Advance(100 * time.Millisecond)
-		if got := p.View(); got != "\x1b[38;2;255;0;0ma\x1b[38;2;0;0;255mb\x1b[0m" {
-			t.Fatalf("done view = %q, want final gradient colors", got)
-		}
-	})
+	for tick := 1; tick <= 3; tick++ {
+		linear.Advance(expandTick)
+		native.Advance(expandTick)
+		nilEase.Advance(expandTick)
+	}
+	if linear.View() == native.View() {
+		t.Fatal("linear easing produced the same mid frame as in-out-quart")
+	}
+	if nilEase.View() != native.View() {
+		t.Fatalf("nil ease view = %q, want the default %q", nilEase.View(), native.View())
+	}
+}
 
-	t.Run("empty gradient is unstyled", func(t *testing.T) {
-		p := tarang.New("ab",
-			effects.Expand(
-				effects.WithExpandDuration(100*time.Millisecond),
-				effects.WithExpandGradient(tarang.Gradient{}),
-			),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "ab" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "ab")
+func TestExpandGradient(t *testing.T) {
+	g := tarang.NewGradient(tarang.RGB(255, 0, 0), tarang.RGB(0, 0, 255))
+	p := expandPlayer("a\nb", effects.Expand(effects.WithExpandGradient(g)))
+
+	// The glyph already at the canvas center completes its path first, drops to
+	// layer 0, and is painted under the still-moving glyph in layer 1.
+	if got, want := p.View(), " \n\x1b[38;2;255;0;0ma\x1b[0m"; got != want {
+		t.Fatalf("tick 1 view = %q, want %q", got, want)
+	}
+	for !p.Done() {
+		p.Advance(expandTick)
+	}
+	if got, want := p.View(), "\x1b[38;2;0;0;255ma\x1b[0m\n\x1b[38;2;255;0;0mb\x1b[0m"; got != want {
+		t.Fatalf("final view = %q, want %q", got, want)
+	}
+}
+
+func TestExpandEmptyGradientUnstyled(t *testing.T) {
+	p := expandPlayer("ab", effects.Expand(effects.WithExpandGradient(tarang.Gradient{})))
+	for !p.Done() {
+		if got := p.View(); strings.Contains(got, "\x1b") {
+			t.Fatalf("frame %q contains ANSI styling with an empty gradient", got)
 		}
-	})
+		p.Advance(expandTick)
+	}
+	if got := p.View(); got != "ab" {
+		t.Fatalf("final view = %q, want %q", got, "ab")
+	}
+}
+
+func TestExpandDeterminismAndReset(t *testing.T) {
+	run := func() string {
+		p := expandPlayer("abcd", effects.Expand())
+		for range 2 {
+			p.Advance(expandTick)
+		}
+		mid := p.View()
+		driveToDone(t, p)
+		return mid + "\n" + p.View()
+	}
+	first := run()
+	if second := run(); second != first {
+		t.Fatalf("determinism failed: %q vs %q", first, second)
+	}
+
+	p := expandPlayer("abcd", effects.Expand())
+	for range 2 {
+		p.Advance(expandTick)
+	}
+	before := p.View()
+	p.Reset()
+	for range 2 {
+		p.Advance(expandTick)
+	}
+	if got := p.View(); got != before {
+		t.Fatalf("view after Reset = %q, want %q", got, before)
+	}
 }
 
 func TestExpandZeroAlloc(t *testing.T) {

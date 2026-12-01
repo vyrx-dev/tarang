@@ -157,7 +157,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Grows glyphs outward from the canvas center",
 		Snippet:  "tarang.New(text, effects.Expand())",
 		Duration: 1100 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"fireworks": {
@@ -175,7 +175,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sweeps a specular band across text drawn in its final gradient",
 		Snippet:  "tarang.New(text, effects.Highlight())",
 		Duration: 1200 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"laseretch": {
@@ -202,7 +202,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Expands glyphs from the canvas center in two phases",
 		Snippet:  "tarang.New(text, effects.MiddleOut())",
 		Duration: 1300 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ffffff", "#8a008a", "#00d1ff"},
 	},
 	"orbitingvolley": {

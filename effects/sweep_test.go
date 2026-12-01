@@ -8,6 +8,31 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
+func TestSweepNativeFrames(t *testing.T) {
+	// Both 100-step in-out-circ easing passes plus the trailing scene make 220
+	// terminaltexteffects frames; Tarang presents one extra host step.
+	if got := countNativeTicks(t, "ab", effects.Sweep(), tarang.WithSeed(1)); got != 221 {
+		t.Fatalf("native Sweep ticks = %d, want 221", got)
+	}
+}
+
+func TestSweepNativeDurationDefault(t *testing.T) {
+	native := tarang.New("amit", effects.Sweep(),
+		tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+	explicitZero := tarang.New("amit", effects.Sweep(effects.WithSweepDuration(0)),
+		tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+	for tick := 1; tick <= 50; tick++ {
+		if got, want := explicitZero.View(), native.View(); got != want {
+			t.Fatalf("tick %d: WithSweepDuration(0) view = %q, want %q", tick, got, want)
+		}
+		if got, want := explicitZero.Done(), native.Done(); got != want {
+			t.Fatalf("tick %d: done = %v, want %v", tick, got, want)
+		}
+		native.Advance(effectTick)
+		explicitZero.Advance(effectTick)
+	}
+}
+
 func TestSweepCompletionAndFinal(t *testing.T) {
 	p := tarang.New("amit",
 		effects.Sweep(effects.WithSweepDuration(400*time.Millisecond)),
@@ -18,8 +43,13 @@ func TestSweepCompletionAndFinal(t *testing.T) {
 	if p.Done() {
 		t.Fatal("finished before the duration elapsed")
 	}
-	for !p.Done() {
-		p.Advance(100 * time.Millisecond)
+	p.Advance(199 * time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
+	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
 	}
 	batchACheckFinal(t, p, "amit")
 
@@ -53,68 +83,76 @@ func TestSweepWideGlyphs(t *testing.T) {
 }
 
 func TestSweepOptions(t *testing.T) {
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Sweep(effects.WithSweepDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1399*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1400ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1400ms default duration")
+	t.Run("tiny bounds", func(t *testing.T) {
+		for _, size := range [][2]int{{1, 1}, {2, 1}} {
+			p := driveFinite(t, "你好a",
+				effects.Sweep(effects.WithSweepDuration(200*time.Millisecond)),
+				tarang.WithSize(size[0], size[1]))
+			want := tarang.New("你好a", nil, tarang.WithSize(size[0], size[1])).Frame().PlainString()
+			if got := p.Frame().PlainString(); got != want {
+				t.Fatalf("%dx%d final plain = %q, want %q", size[0], size[1], got, want)
+			}
 		}
 	})
 
 	t.Run("direction controls the first pass", func(t *testing.T) {
-		left := tarang.New("ab",
-			effects.Sweep(
-				effects.WithSweepDuration(time.Second),
-				effects.WithSweepDirection(effects.LeftToRight),
-			),
-			tarang.WithMaxStep(2*time.Second),
-		)
-		left.Advance(250 * time.Millisecond)
-		if got := left.Frame().At(0, 0).Rune; got != 'a' {
-			t.Fatalf("left-to-right first cell = %q, want %q", got, 'a')
+		drive := func(dir effects.Direction) *tarang.Player {
+			return tarang.New("ab",
+				effects.Sweep(effects.WithSweepDirection(dir)),
+				tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second),
+			)
+		}
+		// With two groups the in-out-circ easer reveals the first group on frame
+		// 49: one sweep symbol at the leading edge of the chosen direction.
+		left := drive(effects.LeftToRight)
+		for range 49 {
+			left.Advance(effectTick)
+		}
+		if got := left.Frame().At(0, 0).Rune; got != '█' {
+			t.Fatalf("left-to-right first cell = %q, want sweep symbol", got)
 		}
 		if got := left.Frame().At(1, 0).Rune; got != ' ' {
 			t.Fatalf("left-to-right last cell = %q, want blank", got)
 		}
 
-		right := tarang.New("ab",
-			effects.Sweep(
-				effects.WithSweepDuration(time.Second),
-				effects.WithSweepDirection(effects.RightToLeft),
-			),
-			tarang.WithMaxStep(2*time.Second),
-		)
-		right.Advance(250 * time.Millisecond)
+		right := drive(effects.RightToLeft)
+		for range 49 {
+			right.Advance(effectTick)
+		}
 		if got := right.Frame().At(0, 0).Rune; got != ' ' {
 			t.Fatalf("right-to-left first cell = %q, want blank", got)
 		}
-		if got := right.Frame().At(1, 0).Rune; got != 'b' {
-			t.Fatalf("right-to-left last cell = %q, want %q", got, 'b')
+		if got := right.Frame().At(1, 0).Rune; got != '█' {
+			t.Fatalf("right-to-left last cell = %q, want sweep symbol", got)
 		}
 	})
 
-	t.Run("second pass paints back to front", func(t *testing.T) {
-		p := tarang.New("ab",
-			effects.Sweep(
-				effects.WithSweepDuration(time.Second),
-				effects.WithSweepGradient(tarang.Gradient{}),
-			),
-			tarang.WithMaxStep(2*time.Second),
-		)
-		p.Advance(750 * time.Millisecond)
-		if p.Frame().At(0, 0).Style.IsZero() {
-			t.Fatal("first glyph should still be dim before the reverse wave reaches it")
+	t.Run("custom gradient paints the final frame", func(t *testing.T) {
+		gradient := tarang.NewGradient(tarang.RGB(255, 0, 0), tarang.RGB(0, 0, 255))
+		p := driveFinite(t, "a\nb", effects.Sweep(
+			effects.WithSweepDuration(200*time.Millisecond),
+			effects.WithSweepGradient(gradient),
+		))
+		if got := p.Frame().At(0, 0).Style.FG; got != tarang.RGB(0, 0, 255) {
+			t.Fatalf("top row final FG = %+v, want blue", got)
 		}
-		if !p.Frame().At(1, 0).Style.IsZero() {
-			t.Fatal("last glyph should be painted unstyled after the reverse wave passes")
+		if got := p.Frame().At(0, 1).Style.FG; got != tarang.RGB(255, 0, 0) {
+			t.Fatalf("bottom row final FG = %+v, want red", got)
 		}
+	})
 
-		for !p.Done() {
-			p.Advance(100 * time.Millisecond)
+	t.Run("empty gradient settles unstyled", func(t *testing.T) {
+		p := driveFinite(t, "ab", effects.Sweep(
+			effects.WithSweepDuration(200*time.Millisecond),
+			effects.WithSweepGradient(tarang.Gradient{}),
+		))
+		for y := range p.Frame().Height() {
+			for x := range p.Frame().Width() {
+				if s := p.Frame().At(x, y).Style; !s.IsZero() {
+					t.Fatalf("cell (%d,%d) style = %+v, want zero", x, y, s)
+				}
+			}
 		}
 		if got := p.View(); got != "ab" {
 			t.Fatalf("final view = %q, want %q", got, "ab")

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/vyrx-dev/tarang"
+	"github.com/vyrx-dev/tarang/ease"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
@@ -91,8 +92,8 @@ func TestRainEdgeCases(t *testing.T) {
 			),
 			tarang.WithColorProfile(tarang.ProfileNone),
 		)
-		if got := p.View(); got == "x" {
-			t.Fatal("single glyph settled before the fall started")
+		if p.Done() {
+			t.Fatal("single glyph finished immediately at t=0")
 		}
 		p.Advance(100 * time.Millisecond)
 		if !p.Done() || p.View() != "x" {
@@ -108,13 +109,28 @@ func TestRainEdgeCases(t *testing.T) {
 			),
 			tarang.WithColorProfile(tarang.ProfileNone),
 		)
-		if got := p.View(); got == "中" {
-			t.Fatal("wide glyph settled before the fall started")
+		if p.Done() {
+			t.Fatal("wide glyph finished immediately at t=0")
 		}
 		p.Advance(100 * time.Millisecond)
 		if !p.Done() || p.View() != "中" {
 			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
 		}
+		checkWideCellInvariant(t, p.Frame())
+	})
+
+	t.Run("emoji cluster", func(t *testing.T) {
+		const text = "a👨‍👩‍👧‍👦b"
+		p := tarang.New(text,
+			effects.Rain(effects.WithRainDuration(100*time.Millisecond)),
+			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithMaxStep(100*time.Millisecond),
+		)
+		p.Advance(100 * time.Millisecond)
+		if !p.Done() || p.View() != text {
+			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), text)
+		}
+		checkWideCellInvariant(t, p.Frame())
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
@@ -126,8 +142,8 @@ func TestRainEdgeCases(t *testing.T) {
 			tarang.WithSize(1, 1),
 			tarang.WithColorProfile(tarang.ProfileNone),
 		)
-		if got := p.View(); got == "a" {
-			t.Fatal("clipped glyph settled before the fall started")
+		if p.Done() {
+			t.Fatal("clipped glyph finished immediately at t=0")
 		}
 		p.Advance(100 * time.Millisecond)
 		if !p.Done() || p.View() != "a" {
@@ -153,18 +169,79 @@ func TestRainEdgeCases(t *testing.T) {
 	})
 
 	t.Run("invalid options keep defaults", func(t *testing.T) {
-		fx := effects.Rain(
+		def := effects.Rain()
+		zero := effects.Rain(
 			effects.WithRainDuration(0),
 			effects.WithRainEase(nil),
-			effects.WithRainGradient(tarang.Gradient{}),
 		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1199*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1200ms default duration")
+		fDef := tarang.NewFrame(4, 4)
+		fZero := tarang.NewFrame(4, 4)
+		target := tarang.ParseTarget("\n\n\namit", 4, 4)
+		def.Init(target, 1)
+		zero.Init(target, 1)
+
+		var doneDef, doneZero bool
+		for range 600 {
+			_, doneDef = def.Step(16666667*time.Nanosecond, fDef)
+			_, doneZero = zero.Step(16666667*time.Nanosecond, fZero)
+			if doneDef != doneZero {
+				t.Fatalf("invalid options diverged from default: def=%v zero=%v", doneDef, doneZero)
+			}
+			if doneDef {
+				break
+			}
+		}
+		if !doneDef {
+			t.Fatal("default Rain did not finish within 10s")
+		}
+		if fDef.PlainString() != fZero.PlainString() {
+			t.Fatalf("final frame diverged: def=%q zero=%q", fDef.PlainString(), fZero.PlainString())
+		}
+	})
+
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Rain(effects.WithRainDuration(2 * time.Second))
+		f := tarang.NewFrame(4, 4)
+		fx.Init(tarang.ParseTarget("\n\n\namit", 4, 4), 1)
+		if _, dn := fx.Step(1999*time.Millisecond, f); dn {
+			t.Fatal("finished before explicit 2s duration")
 		}
 		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1200ms default duration")
+			t.Fatal("did not finish at explicit 2s duration")
+		}
+		if got := f.PlainString(); got != "    \n    \n    \namit" {
+			t.Fatalf("final plain = %q, want %q", got, "    \n    \n    \namit")
+		}
+	})
+
+	t.Run("raindrop symbols and custom drop color", func(t *testing.T) {
+		p := tarang.New("\n\n\n\namit",
+			effects.Rain(
+				effects.WithRainDuration(400*time.Millisecond),
+				effects.WithRainEase(ease.Linear),
+				effects.WithRainDropColor(tarang.RGB(7, 8, 9)),
+			),
+			tarang.WithSeed(1),
+		)
+		sawDrop := false
+		sawColor := false
+		for !p.Done() {
+			if strings.Contains(p.View(), "38;2;7;8;9") {
+				sawColor = true
+			}
+			for _, r := range p.Frame().PlainString() {
+				switch r {
+				case 'o', '.', ',', '*', '|':
+					sawDrop = true
+				}
+			}
+			p.Advance(16 * time.Millisecond)
+		}
+		if !sawDrop {
+			t.Fatal("expected TTE raindrop symbols while falling")
+		}
+		if !sawColor {
+			t.Fatal("expected custom raindrop color while falling")
 		}
 	})
 

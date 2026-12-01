@@ -25,8 +25,8 @@ import (
 )
 
 const (
-	castWidth  = 96
-	castHeight = 26
+	castWidth  = 72
+	castHeight = 18
 	// maxFrames guards against effects that never report done. At 60fps this
 	// is a full minute, which is comfortably longer than any built-in effect.
 	maxFrames = 3600
@@ -112,7 +112,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Ignites text from the bottom and cools glyphs back into place",
 		Snippet:  "tarang.New(text, effects.Burn())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#00c3ff", "#ffff1c", "#fe650d", "#8a003c"},
 	},
 	"colorshift": {
@@ -139,7 +139,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Scrambles glyphs randomly before locking the text",
 		Snippet:  "tarang.New(text, effects.Decrypt())",
 		Duration: 1200 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#008000", "#00cb00", "#00ff00", "#eda000"},
 	},
 	"errorcorrect": {
@@ -166,7 +166,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Launches shells that burst near glyph clusters and settle them",
 		Snippet:  "tarang.New(text, effects.Fireworks())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#88f7e2", "#44d492", "#f5eb67", "#ffa15c", "#fa233e"},
 	},
 	"highlight": {
@@ -193,7 +193,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Falling digital rain resolves into the target text",
 		Snippet:  "tarang.New(text, effects.Matrix())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#92be92", "#185318", "#dbffdb", "#336b33"},
 	},
 	"middleout": {
@@ -247,7 +247,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Drops glyphs from the top edge into target cells",
 		Snippet:  "tarang.New(text, effects.Rain())",
 		Duration: 1200 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#488bff", "#b2e7de", "#57eaf7"},
 	},
 	"randomsequence": {
@@ -391,7 +391,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Sinusoidal block-wave crest sweeps across the text",
 		Snippet:  "tarang.New(text, effects.Waves())",
 		Duration: 1200 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#f0ff65", "#ffb102", "#31a0d4"},
 	},
 	"wipe": {
@@ -598,9 +598,9 @@ func castDuration(path string) time.Duration {
 	return 0
 }
 
-// writeCastStream emits the header, the initial clear-and-draw event, one event
-// per changed frame, and a final empty event that holds the finished text. It
-// returns the animation duration before the hold.
+// writeCastStream emits the header, the initial clear-and-draw event, one
+// cell-diffed event per changed frame, and a final empty event that holds the
+// finished text. It returns the animation duration before the hold.
 func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.Duration) (time.Duration, error) {
 	header := castHeader{
 		Version: 2,
@@ -618,22 +618,26 @@ func writeCastStream(w io.Writer, name string, fx tarang.Effect, dt, hold time.D
 		tarang.WithSize(castWidth, castHeight),
 		tarang.WithColorProfile(tarang.ProfileTrueColor),
 	)
-	initial := "\x1b[?25l\x1b[2J" + renderFrame(p.View())
+	prev := tarang.NewFrame(castWidth, castHeight)
+	var diffBuf strings.Builder
+
+	initial := "\x1b[?25l\x1b[2J" + diffFrame(&diffBuf, nil, p.Frame())
 	if err := writeEvent(w, 0, initial); err != nil {
 		return 0, fmt.Errorf("write initial frame %s: %w", name, err)
 	}
+	copyFrame(prev, p.Frame())
 
-	last := p.View()
 	for frames := 0; frames < maxFrames && !p.Done(); frames++ {
-		changed := p.Advance(dt)
-		view := p.View()
-		if !changed && view == last {
+		p.Advance(dt)
+		cur := p.Frame()
+		patch := diffFrame(&diffBuf, prev, cur)
+		if patch == "" {
 			continue
 		}
-		if err := writeEvent(w, p.Elapsed(), renderFrame(view)); err != nil {
+		if err := writeEvent(w, p.Elapsed(), patch); err != nil {
 			return 0, fmt.Errorf("write frame %s: %w", name, err)
 		}
-		last = view
+		copyFrame(prev, cur)
 	}
 
 	if err := writeEvent(w, p.Elapsed()+hold, ""); err != nil {
@@ -695,16 +699,126 @@ func centerText(text string, width, height int) string {
 	return strings.Join(out, "\n")
 }
 
-// renderFrame positions every rendered row at column 1 and clears the rest of
-// that row, so the preview never scrolls or shifts between frames.
-func renderFrame(view string) string {
-	lines := strings.Split(view, "\n")
-	var b strings.Builder
-	b.Grow(len(view) + len(lines)*12)
-	for i, line := range lines {
-		fmt.Fprintf(&b, "\x1b[%d;1H", i+1)
-		b.WriteString(line)
-		b.WriteString("\x1b[K")
+func copyFrame(dst, src *tarang.Frame) {
+	w, h := src.Width(), src.Height()
+	for y := range h {
+		for x := range w {
+			c := src.At(x, y)
+			if c.Width == 0 {
+				continue
+			}
+			dst.Set(x, y, c)
+		}
+	}
+}
+
+func isBlankCell(c tarang.Cell) bool {
+	return (c.Rune == 0 || c.Rune == ' ') && c.Extra == "" && c.Style.IsZero()
+}
+
+// diffFrame emits minimal ANSI cursor-positioned updates transforming prev into
+// cur. When prev is nil, the screen is assumed freshly cleared so blank cells
+// are skipped.
+func diffFrame(b *strings.Builder, prev, cur *tarang.Frame) string {
+	b.Reset()
+	w, h := cur.Width(), cur.Height()
+	var active tarang.Style
+	lastY, lastX := -1, -1
+
+	for y := range h {
+		for x := range w {
+			c := cur.At(x, y)
+			if c.Width == 0 {
+				continue
+			}
+			if prev == nil {
+				if isBlankCell(c) {
+					continue
+				}
+			} else if prev.At(x, y) == c {
+				continue
+			}
+
+			if y != lastY || x != lastX {
+				fmt.Fprintf(b, "\x1b[%d;%dH", y+1, x+1)
+			}
+			if c.Style != active {
+				writeStyleTransition(b, active, c.Style)
+				active = c.Style
+			}
+			switch {
+			case c.Extra != "":
+				b.WriteString(c.Extra)
+			case c.Rune != 0:
+				b.WriteRune(c.Rune)
+			default:
+				b.WriteByte(' ')
+			}
+			lastY = y
+			lastX = x + max(1, int(c.Width))
+		}
+	}
+	if !active.IsZero() {
+		b.WriteString("\x1b[0m")
 	}
 	return b.String()
+}
+
+// writeStyleTransition emits a single SGR sequence changing cur into next.
+func writeStyleTransition(b *strings.Builder, cur, next tarang.Style) {
+	if next.IsZero() {
+		b.WriteString("\x1b[0m")
+		return
+	}
+	if cur.Attr&^next.Attr != 0 {
+		b.WriteString("\x1b[0m")
+		cur = tarang.Style{}
+	}
+	b.WriteString("\x1b[")
+	first := true
+	writeParam := func(code int) {
+		if !first {
+			b.WriteByte(';')
+		}
+		fmt.Fprintf(b, "%d", code)
+		first = false
+	}
+	added := next.Attr &^ cur.Attr
+	if added&tarang.AttrBold != 0 {
+		writeParam(1)
+	}
+	if added&tarang.AttrDim != 0 {
+		writeParam(2)
+	}
+	if added&tarang.AttrItalic != 0 {
+		writeParam(3)
+	}
+	if added&tarang.AttrUnderline != 0 {
+		writeParam(4)
+	}
+	if added&tarang.AttrReverse != 0 {
+		writeParam(7)
+	}
+	if next.FG != cur.FG {
+		if !first {
+			b.WriteByte(';')
+		}
+		if next.FG.Set {
+			fmt.Fprintf(b, "38;2;%d;%d;%d", next.FG.R, next.FG.G, next.FG.B)
+		} else {
+			b.WriteString("39")
+		}
+		first = false
+	}
+	if next.BG != cur.BG {
+		if !first {
+			b.WriteByte(';')
+		}
+		if next.BG.Set {
+			fmt.Fprintf(b, "48;2;%d;%d;%d", next.BG.R, next.BG.G, next.BG.B)
+		} else {
+			b.WriteString("49")
+		}
+	}
+	b.WriteByte('m')
 }

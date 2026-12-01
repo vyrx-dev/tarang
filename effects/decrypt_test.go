@@ -115,6 +115,21 @@ func TestDecryptEdgeCases(t *testing.T) {
 		if !p.Done() || p.View() != "中" {
 			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
 		}
+		checkWideCellInvariant(t, p.Frame())
+	})
+
+	t.Run("emoji cluster", func(t *testing.T) {
+		const text = "a👨‍👩‍👧‍👦b"
+		p := tarang.New(text,
+			effects.Decrypt(effects.WithDecryptDuration(100*time.Millisecond)),
+			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithMaxStep(100*time.Millisecond),
+		)
+		p.Advance(100 * time.Millisecond)
+		if !p.Done() || p.View() != text {
+			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), text)
+		}
+		checkWideCellInvariant(t, p.Frame())
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
@@ -153,19 +168,79 @@ func TestDecryptEdgeCases(t *testing.T) {
 	})
 
 	t.Run("invalid options keep defaults", func(t *testing.T) {
-		fx := effects.Decrypt(
+		def := effects.Decrypt()
+		zero := effects.Decrypt(
 			effects.WithDecryptDuration(0),
 			effects.WithDecryptRate(-time.Millisecond),
 			effects.WithDecryptSymbols(nil),
-			effects.WithDecryptGradient(tarang.Gradient{}),
 		)
+		fDef := tarang.NewFrame(2, 1)
+		fZero := tarang.NewFrame(2, 1)
+		target := tarang.ParseTarget("ab", 2, 1)
+		def.Init(target, 1)
+		zero.Init(target, 1)
+
+		var doneDef, doneZero bool
+		for range 1200 {
+			_, doneDef = def.Step(16666667*time.Nanosecond, fDef)
+			_, doneZero = zero.Step(16666667*time.Nanosecond, fZero)
+			if doneDef != doneZero {
+				t.Fatalf("invalid options diverged from default: def=%v zero=%v", doneDef, doneZero)
+			}
+			if doneDef {
+				break
+			}
+		}
+		if !doneDef {
+			t.Fatal("default Decrypt did not finish within 20s")
+		}
+		if fDef.PlainString() != fZero.PlainString() {
+			t.Fatalf("final frame diverged: def=%q zero=%q", fDef.PlainString(), fZero.PlainString())
+		}
+	})
+
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Decrypt(effects.WithDecryptDuration(2 * time.Second))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1199*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1200ms default duration")
+		if _, dn := fx.Step(1999*time.Millisecond, f); dn {
+			t.Fatal("finished before explicit 2s duration")
 		}
 		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1200ms default duration")
+			t.Fatal("did not finish at explicit 2s duration")
+		}
+		if got := f.PlainString(); got != "ab" {
+			t.Fatalf("final plain = %q, want %q", got, "ab")
+		}
+	})
+
+	t.Run("typing blocks and custom symbols", func(t *testing.T) {
+		p := tarang.New("amit",
+			effects.Decrypt(
+				effects.WithDecryptDuration(400*time.Millisecond),
+				effects.WithDecryptSymbols([]rune{'Z'}),
+			),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileNone),
+		)
+		sawBlock := false
+		sawCustom := false
+		for !p.Done() {
+			for _, r := range p.View() {
+				switch r {
+				case '▉', '▓', '▒', '░':
+					sawBlock = true
+				case 'Z':
+					sawCustom = true
+				}
+			}
+			p.Advance(2 * time.Millisecond)
+		}
+		if !sawBlock {
+			t.Fatal("expected typing block symbols during typing phase")
+		}
+		if !sawCustom {
+			t.Fatal("expected custom ciphertext symbol during decrypt phase")
 		}
 	})
 

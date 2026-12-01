@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tarang — Animation library for terminal UIs</title>
+  <title>Tarang: Animation library for terminal UIs</title>
   <meta name="description" content="Zero-allocation Go animation library for terminal UIs with 38 built-in effects and a Bubble Tea v2 adapter.">
   <meta name="author" content="Amit">
   <meta name="robots" content="index, follow">
@@ -14,16 +14,16 @@
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Tarang">
-  <meta property="og:title" content="Tarang — Animation library for terminal UIs">
+  <meta property="og:title" content="Tarang: Animation library for terminal UIs">
   <meta property="og:description" content="Zero-allocation Go animation library for terminal UIs with 38 built-in effects and a Bubble Tea v2 adapter.">
   <meta property="og:url" content="https://vyrx-dev.github.io/tarang/">
   <meta property="og:image" content="https://vyrx-dev.github.io/tarang/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Tarang — Animation library for terminal UIs">
+  <meta property="og:image:alt" content="Tarang: Animation library for terminal UIs">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Tarang — Animation library for terminal UIs">
+  <meta name="twitter:title" content="Tarang: Animation library for terminal UIs">
   <meta name="twitter:description" content="Zero-allocation Go animation library for terminal UIs with 38 built-in effects and a Bubble Tea v2 adapter.">
   <meta name="twitter:image" content="https://vyrx-dev.github.io/tarang/og.png">
 
@@ -67,10 +67,14 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="topbar">
     <div class="container topbar-inner">
       <div class="topbar-left">
-        <a class="brand" href="#showcase" aria-label="Tarang home">tarang</a>
+        <a class="brand" href="#showcase" aria-label="Tarang home">
+          <img class="brand-mark" src="favicon.svg" alt="" width="20" height="20" aria-hidden="true">
+          <span>tarang</span>
+        </a>
         <nav class="section-tabs" aria-label="Primary">
           <a href="#showcase" class="section-tab" data-section="showcase">Showcase</a>
           <a href="#docs" class="section-tab" data-section="docs">Docs</a>
@@ -96,15 +100,17 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content" tabindex="-1">
     <!-- SHOWCASE -->
     <section id="view-showcase" class="view" aria-label="Effect showcase">
       <div class="container">
         <header class="hero">
-          <h1 class="hero-title">tarang<span class="caret" aria-hidden="true"></span></h1>
+          <h1 class="hero-title">
+            <img class="hero-logo" src="banner.svg" alt="Tarang" width="640" height="128" fetchpriority="high">
+          </h1>
           <p class="hero-lead">
             <span class="hero-lead-strong">Animation library for terminal UIs.</span>
-            Faithful terminal text effects in Go — zero allocations per frame, Bubble&nbsp;Tea&nbsp;v2 ready.
+            Faithful terminal text effects in Go with zero allocations per frame, Bubble&nbsp;Tea&nbsp;v2 ready.
           </p>
           <div class="install">
             <span class="install-prompt" aria-hidden="true">$</span>
@@ -116,50 +122,21 @@
           </div>
         </header>
 
-        <!-- Stage: one terminal, one statusline -->
-        <section class="stage" id="stage" aria-label="Effect preview">
-          <div class="term">
-            <div class="term-screen" id="stage-player" aria-live="polite">
-              <div class="terminal-skeleton">loading…</div>
-            </div>
-            <div class="term-status">
-              <div class="status-left">
-                <span class="status-name" id="stage-title">Blackhole</span>
-                <span class="status-cat" id="stage-cat">Sci-Fi &amp; Cosmic</span>
-                <span class="status-colors" id="stage-colors" aria-label="Effect default palette"></span>
-              </div>
-              <div class="status-right">
-                <code class="status-snippet" id="stage-snippet"></code>
-                <button type="button" class="status-btn" id="stage-copy" title="Copy Go snippet">copy</button>
-                <span class="status-sep" aria-hidden="true"></span>
-                <button type="button" class="status-btn" id="stage-prev" title="Previous (←)" aria-label="Previous effect">←</button>
-                <span class="status-count" id="stage-count">01/01</span>
-                <button type="button" class="status-btn" id="stage-next" title="Next (→)" aria-label="Next effect">→</button>
-                <span class="status-sep" aria-hidden="true"></span>
-                <button type="button" class="status-btn" id="stage-replay" title="Replay (R)">replay</button>
-              </div>
-            </div>
-          </div>
-          <div class="stage-caption">
-            <p class="stage-summary" id="stage-summary"></p>
-            <p class="key-hint" aria-hidden="true">
-              <kbd>←</kbd><kbd>→</kbd> browse <kbd>R</kbd> replay <kbd>/</kbd> search
-            </p>
-          </div>
-        </section>
-
-        <!-- Index of all effects -->
-        <section class="index" aria-label="All effects">
-          <div class="index-head">
-            <h2>Effects <span class="index-count" id="catalog-count">38</span></h2>
+        <!-- Effect gallery: 2 to 3 live cards per row -->
+        <section class="gallery" aria-label="Effects">
+          <div class="gallery-toolbar">
+            <div class="category-chips" id="category-chips" role="group" aria-label="Filter by category"></div>
             <label class="search" aria-label="Filter effects">
               <input type="search" id="effect-search" placeholder="Filter" autocomplete="off" spellcheck="false">
               <kbd aria-hidden="true">/</kbd>
             </label>
           </div>
-          <div class="category-chips" id="category-chips" role="tablist" aria-label="Filter by category"></div>
-          <div class="index-list" id="effect-index"></div>
+
+          <div class="card-grid" id="effect-grid">
+            <div class="terminal-skeleton">loading…</div>
+          </div>
           <p class="empty-state" id="empty-state" hidden>Nothing matches that filter.</p>
+
           <div class="wip-section" id="wip-section" hidden>
             <div class="wip-head">
               <span class="wip-label">In progress</span>
@@ -177,29 +154,33 @@
 
     <!-- DOCS -->
     <section id="view-docs" class="view view-docs" hidden aria-label="Documentation">
-      <div class="container docs-layout">
-        <aside class="docs-sidebar" aria-label="Documentation pages">
-          <ul class="docs-nav" id="docs-nav"></ul>
-          <div class="docs-sidebar-extra">
-            <a href="llms.txt" target="_blank" rel="noopener">llms.txt ↗</a>
-            <a href="https://pkg.go.dev/github.com/vyrx-dev/tarang" target="_blank" rel="noopener">pkg.go.dev ↗</a>
-          </div>
-        </aside>
+      <div class="container docs-container">
+        <div class="docs-layout">
+          <aside class="docs-sidebar" aria-label="Documentation pages">
+            <p class="docs-nav-title">Documentation</p>
+            <ul class="docs-nav" id="docs-nav"></ul>
+            <div class="docs-sidebar-extra">
+              <a href="llms.txt" target="_blank" rel="noopener">llms.txt ↗</a>
+              <a href="https://pkg.go.dev/github.com/vyrx-dev/tarang" target="_blank" rel="noopener">pkg.go.dev ↗</a>
+            </div>
+          </aside>
 
-        <article class="docs-article">
-          <div id="docs-content" class="prose">
-            <p class="docs-loading">Loading documentation…</p>
-          </div>
-          <footer class="docs-footer">
-            <a id="docs-edit-link" href="https://github.com/vyrx-dev/tarang/blob/main/README.md" target="_blank" rel="noopener">View source on GitHub ↗</a>
-            <button type="button" class="text-link" id="docs-support-open" hidden>Support Tarang</button>
-          </footer>
-        </article>
+          <article class="docs-article">
+            <div id="docs-content" class="prose">
+              <p class="docs-loading">Loading documentation…</p>
+            </div>
+            <nav class="docs-pager" id="docs-pager" aria-label="Page navigation" hidden></nav>
+            <footer class="docs-footer">
+              <a id="docs-edit-link" href="https://github.com/vyrx-dev/tarang/blob/main/README.md" target="_blank" rel="noopener">View source on GitHub ↗</a>
+              <button type="button" class="text-link" id="docs-support-open" hidden>Support Tarang</button>
+            </footer>
+          </article>
 
-        <aside class="docs-toc" id="docs-toc" aria-label="On this page" hidden>
-          <p class="docs-toc-title">On this page</p>
-          <ul class="docs-toc-list" id="docs-toc-list"></ul>
-        </aside>
+          <aside class="docs-toc" id="docs-toc" aria-label="On this page" hidden>
+            <p class="docs-toc-title">On this page</p>
+            <ul class="docs-toc-list" id="docs-toc-list"></ul>
+          </aside>
+        </div>
       </div>
     </section>
 
@@ -220,6 +201,25 @@
       </div>
     </div>
   </footer>
+
+  <!-- Zoom lightbox for inspecting one effect at full scale -->
+  <dialog class="zoom-dialog" id="zoom-dialog" aria-labelledby="zoom-title">
+    <div class="zoom-frame">
+      <div class="zoom-screen" id="zoom-player"></div>
+      <div class="zoom-bar">
+        <span class="zoom-name" id="zoom-title"></span>
+        <div class="zoom-actions">
+          <button type="button" class="card-btn" id="zoom-prev" title="Previous (←)" aria-label="Previous effect">←</button>
+          <button type="button" class="card-btn" id="zoom-next" title="Next (→)" aria-label="Next effect">→</button>
+          <span class="bar-sep" aria-hidden="true"></span>
+          <button type="button" class="card-btn" id="zoom-replay" title="Replay (R)">replay</button>
+          <button type="button" class="card-btn" id="zoom-copy" title="Copy Go snippet">copy</button>
+          <span class="bar-sep" aria-hidden="true"></span>
+          <button type="button" class="card-btn" id="zoom-close" aria-label="Close zoom preview" title="Close (Esc)">✕</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="sponsor-dialog" id="sponsor-dialog" aria-labelledby="sponsor-dialog-title">
     <div class="dialog-head">

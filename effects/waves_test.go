@@ -45,17 +45,18 @@ func TestWavesGoldenANSI(t *testing.T) {
 		),
 		tarang.WithMaxStep(2*time.Second),
 	)
-	if got := p.View(); got != " " {
-		t.Fatalf("start view = %q, want %q", got, " ")
+	if got, want := p.View(), "\x1b[38;2;10;20;30m▁\x1b[0m"; got != want {
+		t.Fatalf("start view = %q, want %q", got, want)
 	}
 
-	// At 112.5ms of 1450ms the crest sits at local 0.25, its highest point.
-	p.Advance(112500 * time.Microsecond)
-	if got, want := p.View(), "\x1b[38;2;10;20;30m▇\x1b[0m"; got != want {
-		t.Fatalf("crest view = %q, want %q", got, want)
+	// Mid-wave displays a block symbol colored with the single-stop wave gradient.
+	p.Advance(200 * time.Millisecond)
+	mid := p.View()
+	if !strings.HasPrefix(mid, "\x1b[38;2;10;20;30m") || !strings.HasSuffix(mid, "\x1b[0m") || strings.Contains(mid, "x") {
+		t.Fatalf("mid-wave view = %q, want styled wave symbol", mid)
 	}
 
-	p.Advance(1337500 * time.Microsecond)
+	p.Advance(1250 * time.Millisecond)
 	if !p.Done() || p.View() != "x" {
 		t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "x")
 	}
@@ -63,10 +64,14 @@ func TestWavesGoldenANSI(t *testing.T) {
 
 func TestWavesDefaults(t *testing.T) {
 	p := tarang.New("amit", effects.Waves(), tarang.WithColorProfile(tarang.ProfileNone))
-	if got := p.View(); got != "    " {
-		t.Fatalf("start view = %q, want %q", got, "    ")
+	// Tick 0 activates the center ring ("mi") while outer glyphs remain blank.
+	if got := p.View(); got != " ▁▁ " {
+		t.Fatalf("start view = %q, want %q", got, " ▁▁ ")
 	}
-	for range 12 {
+	for range 120 {
+		if p.Done() {
+			break
+		}
 		p.Advance(100 * time.Millisecond)
 	}
 	if !p.Done() || p.View() != "amit" {
@@ -74,24 +79,20 @@ func TestWavesDefaults(t *testing.T) {
 	}
 }
 
-func TestWavesDiagonalRipple(t *testing.T) {
-	p := tarang.New("abc\ndef",
-		effects.Waves(effects.WithWavesDuration(100*time.Millisecond)),
+func TestWavesCircleRipple(t *testing.T) {
+	p := tarang.New("abcde\nfghij\nklmno",
+		effects.Waves(),
 		tarang.WithColorProfile(tarang.ProfileNone),
 	)
-	p.Advance(40 * time.Millisecond)
-
-	if got := p.Frame().At(0, 0).Rune; got != 'a' {
-		t.Fatalf("top-left rune = %q, want %q", got, 'a')
+	// At tick 0 only the center cell ('h' at (2,1)) is active; corners are blank.
+	if got := p.Frame().At(2, 1).Rune; got != '▁' {
+		t.Fatalf("center rune at tick 0 = %q, want '▁'", got)
 	}
-	if got := p.Frame().At(0, 1).Rune; got != 'd' {
-		t.Fatalf("bottom-left rune = %q, want %q", got, 'd')
+	if got := p.Frame().At(0, 0).Rune; got != ' ' {
+		t.Fatalf("top-left corner rune at tick 0 = %q, want blank", got)
 	}
-	if got := p.Frame().At(2, 0).Rune; got != ' ' {
-		t.Fatalf("top-right rune = %q, want blank before the crest", got)
-	}
-	if got := p.Frame().At(1, 0).Rune; got == ' ' {
-		t.Fatal("expected a wave symbol left of the top-right cell")
+	if got := p.Frame().At(4, 2).Rune; got != ' ' {
+		t.Fatalf("bottom-right corner rune at tick 0 = %q, want blank", got)
 	}
 }
 
@@ -117,12 +118,12 @@ func TestWavesEdgeCases(t *testing.T) {
 			),
 			tarang.WithColorProfile(tarang.ProfileNone),
 		)
-		if got := p.View(); got != " " {
-			t.Fatalf("t=0 view = %q, want %q", got, " ")
+		if got := p.View(); got != "▁" {
+			t.Fatalf("t=0 view = %q, want %q", got, "▁")
 		}
 		p.Advance(50 * time.Millisecond)
 		if got := p.View(); got == " " {
-			t.Fatal("expected a crest symbol at the midpoint")
+			t.Fatal("expected a wave symbol at the midpoint")
 		}
 		p.Advance(50 * time.Millisecond)
 		if !p.Done() || p.View() != "x" {
@@ -159,15 +160,16 @@ func TestWavesEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
+	t.Run("non-positive duration keeps native timing", func(t *testing.T) {
 		fx := effects.Waves(effects.WithWavesDuration(0))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1199*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1200ms default duration")
+		// "ab" has 1 ring -> 350 wave ticks + 130 settle ticks = 480 ticks (8.0s).
+		if _, dn := fx.Step(7*time.Second, f); dn {
+			t.Fatal("finished before native 60 FPS duration")
 		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1200ms default duration")
+		if _, dn := fx.Step(2*time.Second, f); !dn {
+			t.Fatal("did not finish after native 60 FPS duration")
 		}
 	})
 

@@ -19,13 +19,13 @@ func batchFPlayer(text string, fx tarang.Effect) *tarang.Player {
 
 func batchFDrive(t *testing.T, p *tarang.Player) {
 	t.Helper()
-	for range 400 {
+	for range 1500 {
 		if p.Done() {
 			return
 		}
 		p.Advance(25 * time.Millisecond)
 	}
-	t.Fatalf("effect did not finish within 400 steps")
+	t.Fatalf("effect did not finish within 1500 steps")
 }
 
 func batchFCheckFinal(t *testing.T, fx tarang.Effect) {
@@ -44,7 +44,7 @@ func batchFCheckWide(t *testing.T, fx tarang.Effect) {
 	t.Helper()
 	const text = "你好👨‍👩‍👧‍👦a"
 	p := batchFPlayer(text, fx)
-	for range 400 {
+	for range 1500 {
 		checkWideCellInvariant(t, p.Frame())
 		if p.Done() {
 			break
@@ -188,15 +188,26 @@ func TestMatrixEdgeCases(t *testing.T) {
 }
 
 func TestMatrixOptions(t *testing.T) {
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
+	t.Run("non-positive duration keeps native timing", func(t *testing.T) {
 		fx := effects.Matrix(effects.WithMatrixDuration(0))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
+		if _, dn := fx.Step(10*time.Second, f); dn {
+			t.Fatal("finished before native 15s rain phase")
+		}
+		if _, dn := fx.Step(20*time.Second, f); !dn {
+			t.Fatal("did not finish after native Matrix duration")
+		}
+	})
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Matrix(effects.WithMatrixDuration(1800 * time.Millisecond))
+		f := tarang.NewFrame(2, 1)
+		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
 		if _, dn := fx.Step(1799*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1800ms default duration")
+			t.Fatal("finished before the configured 1800ms duration")
 		}
 		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1800ms default duration")
+			t.Fatal("did not finish at the configured 1800ms duration")
 		}
 	})
 	t.Run("rain colors are applied", func(t *testing.T) {
@@ -218,13 +229,37 @@ func TestMatrixOptions(t *testing.T) {
 	})
 	t.Run("custom gradient settles", func(t *testing.T) {
 		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
-		p := tarang.New("ab", effects.Matrix(effects.WithMatrixGradient(g)), tarang.WithSeed(1), tarang.WithMaxStep(3*time.Second))
+		p := tarang.New("ab",
+			effects.Matrix(
+				effects.WithMatrixDuration(1800*time.Millisecond),
+				effects.WithMatrixGradient(g),
+			),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(3*time.Second),
+		)
 		p.Advance(1800 * time.Millisecond)
 		if !p.Done() {
-			t.Fatal("effect did not finish at the default duration")
+			t.Fatal("effect did not finish at the configured duration")
 		}
 		if !strings.Contains(p.View(), "38;2;9;8;7") {
 			t.Fatalf("final view missing custom gradient: %q", p.View())
+		}
+	})
+	t.Run("empty gradient settles unstyled", func(t *testing.T) {
+		p := tarang.New("ab",
+			effects.Matrix(
+				effects.WithMatrixDuration(500*time.Millisecond),
+				effects.WithMatrixGradient(tarang.Gradient{}),
+			),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(time.Second),
+		)
+		p.Advance(500 * time.Millisecond)
+		if !p.Done() {
+			t.Fatal("effect did not finish at the configured duration")
+		}
+		if got := p.View(); got != "ab" {
+			t.Fatalf("empty gradient final view = %q, want unstyled %q", got, "ab")
 		}
 	})
 }

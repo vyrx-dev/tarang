@@ -166,6 +166,45 @@ func TestFireworksOptions(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("non-positive duration keeps native timing and launch symbol", func(t *testing.T) {
+		p := tarang.New("amit",
+			effects.Fireworks(effects.WithFireworksDuration(0)),
+			tarang.WithSize(10, 8),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileNone),
+		)
+		if !strings.Contains(p.View(), "o") {
+			t.Fatalf("expected launch shell symbol 'o' at tick 0, got %q", p.View())
+		}
+		for range 500 {
+			if p.Done() {
+				break
+			}
+			p.Advance(50 * time.Millisecond)
+		}
+		if !p.Done() {
+			t.Fatal("Fireworks native timing did not complete")
+		}
+		if got := strings.TrimSpace(p.View()); got != "amit" {
+			t.Fatalf("final view = %q, want %q", got, "amit")
+		}
+	})
+
+	t.Run("zero alloc in steady state", func(t *testing.T) {
+		line := strings.Repeat("x", 40)
+		text := strings.Repeat(line+"\n", 9) + line
+		p := tarang.New(text, effects.Fireworks(), tarang.WithSize(40, 10), tarang.WithSeed(1))
+		buf := make([]byte, 0, 1<<18)
+		allocs := testing.AllocsPerRun(20, func() {
+			p.Reset()
+			p.Advance(33 * time.Millisecond)
+			buf = p.AppendANSI(buf[:0])
+		})
+		if allocs != 0 {
+			t.Fatalf("Fireworks allocs = %v, want 0", allocs)
+		}
+	})
 }
 
 func BenchmarkFireworks80x24(b *testing.B) {

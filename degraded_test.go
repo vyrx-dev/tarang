@@ -95,14 +95,17 @@ func degradedEffects() []degradedEffect {
 // advanceDegraded drives a player to completion with fixed steps.
 func advanceDegraded(t *testing.T, p *tarang.Player) {
 	t.Helper()
-	const step = 100 * time.Millisecond
-	for range 100 {
+	const (
+		step  = 100 * time.Millisecond
+		limit = 400
+	)
+	for range limit {
 		if p.Done() {
 			return
 		}
 		p.Advance(step)
 	}
-	t.Fatalf("player did not finish after 100 steps of %v", step)
+	t.Fatalf("player did not finish after %d steps of %v", limit, step)
 }
 
 func TestDegradedNOColor(t *testing.T) {

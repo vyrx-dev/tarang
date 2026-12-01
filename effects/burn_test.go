@@ -22,14 +22,14 @@ func TestBurnCompletionAndZeroAlloc(t *testing.T) {
 		for y := range p.Frame().Height() {
 			for x := range p.Frame().Width() {
 				switch p.Frame().At(x, y).Rune {
-				case '\'', '.', '╻', '┃', '╿':
+				case '\'', '.', '▖', '▙', '█', '▜', '▀', '▝':
 					sawFlame = true
 				}
 			}
 		}
 	}
 	if !sawFlame {
-		t.Fatal("expected flame symbols before the burn finished")
+		t.Fatal("expected TTE flame symbols before the burn finished")
 	}
 	if got := p.View(); got != "amit" {
 		t.Fatalf("final view = %q, want %q", got, "amit")
@@ -171,14 +171,55 @@ func TestBurnEdgeCases(t *testing.T) {
 	})
 
 	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Burn(effects.WithBurnDuration(0))
+		def := effects.Burn()
+		zero := effects.Burn(effects.WithBurnDuration(0))
+		fDef := tarang.NewFrame(2, 1)
+		fZero := tarang.NewFrame(2, 1)
+		target := tarang.ParseTarget("ab", 2, 1)
+		def.Init(target, 1)
+		zero.Init(target, 1)
+
+		var doneDef, doneZero bool
+		for range 600 {
+			_, doneDef = def.Step(16666667*time.Nanosecond, fDef)
+			_, doneZero = zero.Step(16666667*time.Nanosecond, fZero)
+			if doneDef != doneZero {
+				t.Fatalf("WithBurnDuration(0) diverged from default: def=%v zero=%v", doneDef, doneZero)
+			}
+			if doneDef {
+				break
+			}
+		}
+		if !doneDef {
+			t.Fatal("default Burn did not finish within 10s")
+		}
+		if fDef.PlainString() != fZero.PlainString() {
+			t.Fatalf("final frame diverged: def=%q zero=%q", fDef.PlainString(), fZero.PlainString())
+		}
+	})
+
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Burn(effects.WithBurnDuration(2 * time.Second))
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1599*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1600ms default duration")
+		if _, dn := fx.Step(1999*time.Millisecond, f); dn {
+			t.Fatal("finished before explicit 2s duration")
 		}
 		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1600ms default duration")
+			t.Fatal("did not finish at explicit 2s duration")
+		}
+		if got := f.PlainString(); got != "ab" {
+			t.Fatalf("final plain = %q, want %q", got, "ab")
+		}
+	})
+
+	t.Run("custom flame gradient applies", func(t *testing.T) {
+		p := tarang.New("ab",
+			effects.Burn(effects.WithBurnFlameGradient(tarang.NewGradient(tarang.RGB(12, 34, 56)))),
+			tarang.WithSeed(1),
+		)
+		if !strings.Contains(p.View(), "38;2;12;34;56") {
+			t.Fatalf("initial view = %q, want custom flame color", p.View())
 		}
 	})
 

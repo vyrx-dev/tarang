@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vyrx-dev/tarang"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
@@ -174,11 +175,33 @@ func TestCenterText(t *testing.T) {
 	}
 }
 
-func TestRenderFrame(t *testing.T) {
-	got := renderFrame("ab\ncd")
-	want := "\x1b[1;1Hab\x1b[K\x1b[2;1Hcd\x1b[K"
-	if got != want {
-		t.Errorf("renderFrame = %q, want %q", got, want)
+func TestDiffFrame(t *testing.T) {
+	a := tarang.NewFrame(4, 2)
+	red := tarang.Style{FG: tarang.RGB(255, 0, 0)}
+	a.SetRune(0, 0, 'a', red)
+	a.SetRune(1, 0, 'b', red)
+
+	var buf strings.Builder
+	initial := diffFrame(&buf, nil, a)
+	wantInit := "\x1b[1;1H\x1b[38;2;255;0;0mab\x1b[0m"
+	if initial != wantInit {
+		t.Fatalf("initial diff = %q, want %q", initial, wantInit)
+	}
+
+	// Identical frame emits empty patch.
+	if same := diffFrame(&buf, a, a); same != "" {
+		t.Fatalf("identical diff = %q, want empty", same)
+	}
+
+	// Mutate only cell (1,0) and (3,1); untouched cells stay omitted.
+	b := tarang.NewFrame(4, 2)
+	copyFrame(b, a)
+	b.SetRune(1, 0, 'x', red)
+	b.SetRune(3, 1, 'z', tarang.Style{})
+	patch := diffFrame(&buf, a, b)
+	wantPatch := "\x1b[1;2H\x1b[38;2;255;0;0mx\x1b[2;4H\x1b[0mz"
+	if patch != wantPatch {
+		t.Fatalf("incremental diff = %q, want %q", patch, wantPatch)
 	}
 }
 

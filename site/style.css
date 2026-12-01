@@ -1082,6 +1082,11 @@ kbd {
   margin-top: 0;
 }
 
+/* The docs landing already shows this wordmark in the animated hero. */
+#docs-content .readme-logo {
+  display: none;
+}
+
 .prose > p,
 .prose > ul,
 .prose > ol,

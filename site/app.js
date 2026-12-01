@@ -1040,6 +1040,12 @@
       a.rel = "noopener";
     });
 
+    root.querySelectorAll("img[src]").forEach((img) => {
+      if (img.getAttribute("src") === "docs/banner.svg") {
+        img.setAttribute("src", "banner.svg");
+      }
+    });
+
     root.querySelectorAll("table").forEach((table) => {
       const wrap = document.createElement("div");
       wrap.className = "table-wrap";

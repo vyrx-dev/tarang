@@ -2,6 +2,7 @@ package effects
 
 import (
 	"math"
+	"slices"
 	"time"
 
 	"github.com/vyrx-dev/tarang"
@@ -14,12 +15,14 @@ type SwarmOption func(*swarmConfig)
 type swarmConfig struct {
 	duration time.Duration
 	gradient tarang.Gradient
-	color    tarang.Color
+	flash    tarang.Color
+	custom   bool
 }
 
-// WithSwarmDuration sets how long the swarms take to cross the canvas.
+// WithSwarmDuration scales the swarm animation to finish in d.
 //
-// Non-positive durations are ignored, keeping the 1600ms default.
+// Non-positive durations are ignored, keeping terminaltexteffects' native
+// 60 FPS timing.
 func WithSwarmDuration(d time.Duration) SwarmOption {
 	return func(c *swarmConfig) {
 		if d > 0 {
@@ -34,23 +37,147 @@ func WithSwarmDuration(d time.Duration) SwarmOption {
 func WithSwarmGradient(g tarang.Gradient) SwarmOption {
 	return func(c *swarmConfig) {
 		c.gradient = g
+		c.custom = true
 	}
 }
 
-// WithSwarmColor sets the color of glyphs while they ride a swarm.
+// WithSwarmColor sets the color glyphs flash toward while riding a swarm.
 func WithSwarmColor(c tarang.Color) SwarmOption {
 	return func(cfg *swarmConfig) {
-		cfg.color = c
+		cfg.flash = c
 	}
 }
 
-// Swarm splits the text into small swarms that fly in from the edges along
-// seeded curves, peeling glyphs off into their home cells as they pass.
+// TTE SwarmConfig defaults.
+const (
+	swarmGradientSteps  = 12
+	swarmGradientStepsS = 7
+	swarmFlashList      = 10
+	swarmMinSize        = 0.1
+	swarmCoordination   = 0.80
+	swarmAreaMin        = 2
+	swarmAreaMax        = 4
+	swarmRowScale       = 2
+	swarmMaxAreas       = swarmAreaMax
+	swarmMirrorLen      = swarmFlashList + 2*(swarmGradientStepsS+1)
+)
+
+var (
+	swarmDefaultStops = [2]tarang.Color{
+		tarang.MustHex("#31b900"),
+		tarang.MustHex("#f0ff65"),
+	}
+	swarmBaseColors = [1]tarang.Color{
+		tarang.MustHex("#31a0d4"),
+	}
+	swarmDefaultFlash = tarang.MustHex("#f2ea79")
+)
+
+// Path kinds, mirroring the TTE effect's per-character path chain.
+const (
+	swarmPathNone = iota
+	swarmPathOrigin
+	swarmPathInner
+	swarmPathInput
+)
+
+// Scene kinds.
+const (
+	swarmSceneNone = iota
+	swarmSceneFlash
+	swarmSceneInput
+)
+
+type swarmCoord struct {
+	col, row int
+}
+
+type swarmPath struct {
+	kind    int
+	active  bool
+	area    int
+	inner   int
+	wp      swarmCoord
+	speed   float64
+	ease    func(float64) float64
+	startX  float64
+	startY  float64
+	total   float64
+	maxStep int
+	step    int
+	last    float64
+}
+
+type swarmGlyph struct {
+	col, row       int
+	exactX, exactY float64
+	targetCol      int
+	targetRow      int
+	swarm          int
+	areaCount      int
+	originWP       [swarmMaxAreas]swarmCoord
+	inner0WP       [swarmMaxAreas]swarmCoord
+	inner1WP       [swarmMaxAreas]swarmCoord
+	inputWP        swarmCoord
+	final          tarang.Color
+
+	visible bool
+	active  bool
+	layer   int
+	color   tarang.Color
+	path    swarmPath
+
+	scene      int
+	sceneIndex int
+	sceneTick  int
+}
+
+type swarmGroup struct {
+	chars []int
+	spawn swarmCoord
+	flash [swarmMirrorLen]tarang.Color
+}
+
+type swarm struct {
+	duration       time.Duration
+	gradient       tarang.Gradient
+	flash          tarang.Color
+	customGradient bool
+	unstyled       bool
+
+	target        tarang.Target
+	width, height int
+	spectrum      []tarang.Color
+	glyphs        []swarmGlyph
+	groups        []swarmGroup
+	swarmSize     int
+
+	rng      ttePythonRand
+	rngStart ttePythonRand
+
+	pop         int
+	current     int
+	callNext    bool
+	activeArea  int
+	activeCount int
+	elapsed     time.Duration
+	totalTick   int
+	tick        int
+	drawn       bool
+	done        bool
+	haveCurrent bool
+}
+
+// Swarm groups glyphs into swarms that fly in from outside the canvas, visit
+// seeded focus areas, and peel off into their input cells.
+//
+// Grouping, focus areas, waypoints, and coordination draws replay
+// terminaltexteffects' seeded Mersenne Twister stream, so a seeded Tarang run
+// matches TTE tick for tick.
 func Swarm(opts ...SwarmOption) tarang.Effect {
 	cfg := swarmConfig{
-		duration: 1600 * time.Millisecond,
-		gradient: defaultGradient(),
-		color:    tarang.MustHex("#facc15"),
+		gradient: tarang.NewGradient(swarmDefaultStops[0], swarmDefaultStops[1]),
+		flash:    swarmDefaultFlash,
 	}
 	for _, opt := range opts {
 		if opt != nil {
@@ -58,184 +185,553 @@ func Swarm(opts ...SwarmOption) tarang.Effect {
 		}
 	}
 	return &swarm{
-		duration: cfg.duration,
-		gradient: cfg.gradient,
-		color:    cfg.color,
+		duration:       cfg.duration,
+		gradient:       cfg.gradient,
+		flash:          cfg.flash,
+		customGradient: cfg.custom,
+		unstyled:       cfg.custom && len(cfg.gradient.Stops) == 0,
 	}
 }
 
-type swarm struct {
-	duration   time.Duration
-	gradient   tarang.Gradient
-	color      tarang.Color
-	target     tarang.Target
-	count      int
-	group      []int
-	peelAt     []time.Duration
-	peelX      []int
-	peelY      []int
-	pathJitter []float64
-	orbitAmp   []float64
-	orbitPhase []float64
-	colors     []tarang.Color
-	ctrlX      []float64
-	ctrlY      []float64
-	startAt    []time.Duration
-	groupCount []int
-	groupSeen  []int
-	elapsed    time.Duration
-	cleared    bool
-}
-
-// Init assigns glyphs to swarms and lays out each swarm's flight curve.
+// Init replays terminaltexteffects' build RNG, then dry-runs the timeline so an
+// explicit duration maps its final tick.
 func (s *swarm) Init(target tarang.Target, seed uint64) {
 	s.target = target
+	s.width, s.height = target.Width, target.Height
+	s.totalTick = 0
+	s.glyphs = s.glyphs[:0]
+	s.groups = s.groups[:0]
+
 	n := len(target.Glyphs)
-	s.group = resizeInts(s.group, n)
-	s.peelAt = resizeDurations(s.peelAt, n)
-	s.peelX = resizeInts(s.peelX, n)
-	s.peelY = resizeInts(s.peelY, n)
-	s.pathJitter = resizeFloats(s.pathJitter, n)
-	s.orbitAmp = resizeFloats(s.orbitAmp, n)
-	s.orbitPhase = resizeFloats(s.orbitPhase, n)
-	s.colors = resizeColors(s.colors, n)
-
-	rng := newRNG(seed)
-	s.count = 2 + rng.IntN(3)
-	s.ctrlX = resizeFloats(s.ctrlX, s.count*4)
-	s.ctrlY = resizeFloats(s.ctrlY, s.count*4)
-	s.startAt = resizeDurations(s.startAt, s.count)
-	s.groupCount = resizeInts(s.groupCount, s.count)
-	s.groupSeen = resizeInts(s.groupSeen, s.count)
-
-	w := float64(max(1, target.Width))
-	h := float64(max(1, target.Height))
-	for k := range s.count {
-		base := k * 4
-		switch rng.IntN(4) {
-		case 0:
-			s.ctrlX[base], s.ctrlY[base] = -2, rng.Float64()*h
-		case 1:
-			s.ctrlX[base], s.ctrlY[base] = w+2, rng.Float64()*h
-		case 2:
-			s.ctrlX[base], s.ctrlY[base] = rng.Float64()*w, -2
-		default:
-			s.ctrlX[base], s.ctrlY[base] = rng.Float64()*w, h+2
-		}
-		s.ctrlX[base+1], s.ctrlY[base+1] = rng.Float64()*w, rng.Float64()*h
-		s.ctrlX[base+2], s.ctrlY[base+2] = rng.Float64()*w, rng.Float64()*h
-		s.ctrlX[base+3] = w/2 + (rng.Float64()-0.5)*w*0.2
-		s.ctrlY[base+3] = h/2 + (rng.Float64()-0.5)*h*0.2
-		s.startAt[k] = time.Duration(float64(s.duration) * 0.15 * float64(k) / float64(max(1, s.count-1)))
+	if n == 0 || s.width <= 0 || s.height <= 0 {
+		s.Reset()
+		return
 	}
 
-	for i := range s.groupCount {
-		s.groupCount[i] = 0
+	var stops []tarang.Color
+	if s.customGradient {
+		stops = s.gradient.Stops
+	} else {
+		stops = swarmDefaultStops[:]
+	}
+	s.spectrum = tteBuildSpectrum(s.spectrum[:0], stops, []int{swarmGradientSteps})
+
+	minX, maxX := target.Glyphs[0].X, target.Glyphs[0].X+int(target.Glyphs[0].Width)-1
+	for _, g := range target.Glyphs[1:] {
+		minX = min(minX, g.X)
+		maxX = max(maxX, g.X+int(g.Width)-1)
+	}
+	minCol, maxCol := minX+1, maxX+1
+
+	if cap(s.glyphs) < n {
+		s.glyphs = make([]swarmGlyph, n)
+	} else {
+		s.glyphs = s.glyphs[:n]
+		clear(s.glyphs)
 	}
 	for i, g := range target.Glyphs {
-		gi := g.X * s.count / max(1, target.Width)
-		gi = min(s.count-1, max(0, gi))
-		s.group[i] = gi
-		s.groupCount[gi]++
-	}
-	for i := range s.groupSeen {
-		s.groupSeen[i] = 0
-	}
-
-	travel := s.duration * 55 / 100
-	for i, g := range target.Glyphs {
-		gi := s.group[i]
-		size := s.groupCount[gi]
-		frac := 0.5
-		if size > 1 {
-			frac = float64(s.groupSeen[gi]) / float64(size-1)
+		sg := &s.glyphs[i]
+		sg.col = g.X + 1
+		sg.row = s.height - g.Y
+		sg.targetCol, sg.targetRow = sg.col, sg.row
+		if s.unstyled {
+			sg.final = tarang.Color{}
+		} else {
+			sg.final = swarmHorizontalColor(s.spectrum, sg.col, minCol, maxCol)
 		}
-		s.groupSeen[gi]++
-		s.pathJitter[i] = (rng.Float64() - 0.5) * 0.08
-		s.orbitAmp[i] = 1 + rng.Float64()*1.5
-		s.orbitPhase[i] = rng.Float64() * 2 * math.Pi
-
-		tPeel := clamp01(0.30 + 0.50*frac + s.pathJitter[i])
-		s.peelAt[i] = s.startAt[gi] + time.Duration(float64(travel)*tPeel)
-		px, py := s.pathPos(gi, tPeel, i)
-		s.peelX[i] = int(math.Round(px))
-		s.peelY[i] = int(math.Round(py))
-		s.colors[i] = finalColor(s.gradient, g.X, g.Y, target.Width, target.Height, LeftToRight)
+		sg.color = sg.final
 	}
+
+	s.swarmSize = int(max(math.RoundToEven(float64(n)*swarmMinSize), 1))
+	s.makeGroups()
+
+	minRowEnough := min(s.width, s.height)
+	areaRadius := max(minRowEnough/6, 1) * swarmRowScale
+	focusRadius := swarmRowScale * max(minRowEnough/2, 1)
+
+	baseColor := swarmBaseColors[0]
+	baseSpectrum := tteBuildSpectrum(nil, []tarang.Color{baseColor, s.flash}, []int{swarmGradientStepsS})
+
+	rng := newTTEPythonRand(seed)
+	for gi := range s.groups {
+		group := &s.groups[gi]
+		// random.choice still draws from a one-element tuple.
+		_ = rng.below(len(swarmBaseColors))
+		mirror := make([]tarang.Color, 0, len(baseSpectrum)+swarmFlashList+len(baseSpectrum))
+		mirror = append(mirror, baseSpectrum...)
+		for range swarmFlashList {
+			mirror = append(mirror, s.flash)
+		}
+		for _, c := range slices.Backward(baseSpectrum) {
+			mirror = append(mirror, c)
+		}
+		for k := range group.flash {
+			group.flash[k] = s.flash
+			if k < len(mirror) {
+				group.flash[k] = mirror[k]
+			}
+		}
+
+		spawn := s.randomOutside(&rng)
+		group.spawn = spawn
+		areaCount := swarmAreaMin + rng.below(swarmAreaMax-swarmAreaMin+1)
+
+		var areaCoords [swarmMaxAreas][]swarmCoord
+		lastFocus := spawn
+		for a := range areaCount {
+			limit := int(math.RoundToEven(2 * math.Pi * float64(focusRadius) / swarmRowScale))
+			potential := ringsCircleCoords(lastFocus.col, lastFocus.row, focusRadius, limit)
+			order := make([]int, len(potential))
+			for k := range order {
+				order[k] = k
+			}
+			rng.shuffle(order)
+			next := swarmCoord{}
+			found := false
+			for _, k := range order {
+				pc := potential[k]
+				c := swarmCoord(pc)
+				if s.swarmInCanvas(c) {
+					next = c
+					found = true
+					break
+				}
+			}
+			if !found {
+				next = swarmCoord{1 + rng.below(s.width), 1 + rng.below(s.height)}
+			}
+			areaCoords[a] = swarmCircleCoords(lastFocus.col, lastFocus.row, areaRadius)
+			lastFocus = next
+		}
+
+		for _, giChar := range group.chars {
+			sg := &s.glyphs[giChar]
+			sg.swarm = gi
+			sg.areaCount = areaCount
+			sg.originWP = [swarmMaxAreas]swarmCoord{}
+			sg.inner0WP = [swarmMaxAreas]swarmCoord{}
+			sg.inner1WP = [swarmMaxAreas]swarmCoord{}
+			for a := range areaCount {
+				coords := areaCoords[a]
+				sg.originWP[a] = coords[rng.below(len(coords))]
+				sg.inner0WP[a] = coords[rng.below(len(coords))]
+				sg.inner1WP[a] = coords[rng.below(len(coords))]
+			}
+			sg.inputWP = swarmCoord{sg.targetCol, sg.targetRow}
+			sg.exactX, sg.exactY = float64(spawn.col), float64(spawn.row)
+			sg.col, sg.row = spawn.col, spawn.row
+		}
+	}
+
+	s.rngStart = rng
+	s.Reset()
+	for s.pop != 0 || s.activeCount != 0 {
+		s.advanceTick()
+	}
+	s.totalTick = s.tick
 	s.Reset()
 }
 
-// Reset rewinds the swarms, keeping the target and options.
-func (s *swarm) Reset() {
-	s.elapsed = 0
-	s.cleared = false
+// makeGroups mirrors make_swarms: consecutive reading-order chunks, with a
+// short final chunk merged into its predecessor.
+func (s *swarm) makeGroups() {
+	n := len(s.glyphs)
+	start := 0
+	for start < n {
+		end := min(start+s.swarmSize, n)
+		group := swarmGroup{chars: make([]int, end-start)}
+		for k := start; k < end; k++ {
+			group.chars[k-start] = k
+		}
+		s.groups = append(s.groups, group)
+		start = end
+	}
+	if len(s.groups) == 0 {
+		return
+	}
+	last := s.groups[len(s.groups)-1]
+	s.groups = s.groups[:len(s.groups)-1]
+	if len(last.chars) < s.swarmSize/2 {
+		if len(s.groups) > 0 {
+			s.groups[len(s.groups)-1].chars = append(s.groups[len(s.groups)-1].chars, last.chars...)
+		} else {
+			s.groups = append(s.groups, last)
+		}
+	} else {
+		s.groups = append(s.groups, last)
+	}
 }
 
-// Step advances the swarms by dt and draws the current frame.
+// randomOutside mirrors Canvas.random_coord(outside_scope=True).
+func (s *swarm) randomOutside(rng *ttePythonRand) swarmCoord {
+	aboveCol := 1 + rng.below(s.width)
+	belowCol := 1 + rng.below(s.width)
+	leftRow := 1 + rng.below(s.height)
+	rightRow := 1 + rng.below(s.height)
+	switch rng.below(4) {
+	case 0:
+		return swarmCoord{aboveCol, s.height + 1}
+	case 1:
+		return swarmCoord{belowCol, 0}
+	case 2:
+		return swarmCoord{0, leftRow}
+	default:
+		return swarmCoord{s.width + 1, rightRow}
+	}
+}
+
+// swarmInCanvas reports whether c is within the inclusive canvas bounds.
+func (s *swarm) swarmInCanvas(c swarmCoord) bool {
+	return c.col >= 1 && c.col <= s.width && c.row >= 1 && c.row <= s.height
+}
+
+// swarmCircleCoords mirrors geometry.find_coords_in_circle.
+func swarmCircleCoords(centerCol, centerRow, radius int) []swarmCoord {
+	if radius == 0 {
+		return []swarmCoord{{centerCol, centerRow}}
+	}
+	aSquared := float64(radius * radius)
+	bSquared := math.Pow(float64(radius)/swarmRowScale, 2)
+	coords := make([]swarmCoord, 0, (2*radius+1)*radius)
+	for x := centerCol - radius; x <= centerCol+radius; x++ {
+		xComponent := float64((x-centerCol)*(x-centerCol)) / aSquared
+		maxY := int(math.Sqrt(float64(bSquared * (1 - xComponent))))
+		for y := centerRow - maxY; y <= centerRow+maxY; y++ {
+			coords = append(coords, swarmCoord{x, y})
+		}
+	}
+	return coords
+}
+
+// swarmHorizontalColor returns the final gradient color for a TTE column.
+func swarmHorizontalColor(spectrum []tarang.Color, col, minCol, maxCol int) tarang.Color {
+	frac := 0.0
+	if maxCol > minCol {
+		frac = float64(col-minCol) / float64(maxCol-minCol)
+	}
+	return tteSpectrumAt(spectrum, frac)
+}
+
+// Reset rewinds the animation to its post-build state.
+func (s *swarm) Reset() {
+	s.rng = s.rngStart
+	s.pop = len(s.groups)
+	s.current = -1
+	s.haveCurrent = false
+	s.callNext = true
+	s.activeArea = 0
+	s.activeCount = 0
+	s.tick = 0
+	s.elapsed = 0
+	s.drawn = false
+	s.done = len(s.target.Glyphs) == 0
+	for i := range s.glyphs {
+		sg := &s.glyphs[i]
+		sg.visible = false
+		sg.active = false
+		sg.layer = 0
+		sg.scene = swarmSceneNone
+		sg.sceneIndex = 0
+		sg.sceneTick = 0
+		sg.path = swarmPath{}
+		group := &s.groups[sg.swarm]
+		sg.exactX, sg.exactY = float64(group.spawn.col), float64(group.spawn.row)
+		sg.col, sg.row = group.spawn.col, group.spawn.row
+		sg.color = tarang.Color{}
+	}
+}
+
+// activatePath starts one single-waypoint path from the glyph's exact position.
+func (s *swarm) activatePath(sg *swarmGlyph, kind, area, inner int, wp swarmCoord, speed float64, easeFn func(float64) float64) {
+	sg.path = swarmPath{kind: kind, area: area, inner: inner, wp: wp, speed: speed, ease: easeFn}
+	sg.path.startX, sg.path.startY = sg.exactX, sg.exactY
+	dx := float64(wp.col) - sg.exactX
+	dy := float64(wp.row) - sg.exactY
+	sg.path.total = tteHypot(dx, dy*swarmRowScale)
+	sg.path.maxStep = int(math.RoundToEven(sg.path.total / speed))
+	sg.path.active = true
+}
+
+// activateOrigin starts an area's approach path and its flash scene.
+func (s *swarm) activateOrigin(sg *swarmGlyph, area int) {
+	s.activatePath(sg, swarmPathOrigin, area, 0, sg.originWP[area], 0.4, swarmOutSine)
+	sg.layer = 1
+	sg.scene = swarmSceneFlash
+	sg.sceneIndex = 0
+	sg.sceneTick = 0
+	sg.color = s.groups[sg.swarm].flash[0]
+}
+
+// activateInner starts one inner swarm-area path.
+func (s *swarm) activateInner(sg *swarmGlyph, area, inner int) {
+	wp := sg.inner0WP[area]
+	if inner == 1 {
+		wp = sg.inner1WP[area]
+	}
+	s.activatePath(sg, swarmPathInner, area, inner, wp, 0.18, ease.InOutSine)
+}
+
+// activateInput starts the landing path and its flash scene.
+func (s *swarm) activateInput(sg *swarmGlyph) {
+	s.activatePath(sg, swarmPathInput, 0, 0, sg.inputWP, 0.45, ease.InOutQuad)
+	sg.layer = 1
+	sg.scene = swarmSceneFlash
+	sg.sceneIndex = 0
+	sg.sceneTick = 0
+	sg.color = s.groups[sg.swarm].flash[0]
+}
+
+// stepPath advances a path one tick and reports whether it completed.
+func (p *swarmPath) stepPath() bool {
+	if p.maxStep == 0 || p.step >= p.maxStep || p.total == 0 {
+		return p.step == p.maxStep
+	}
+	p.step++
+	var factor float64
+	if p.ease != nil {
+		factor = p.ease(float64(p.step) / float64(p.maxStep))
+	} else {
+		factor = float64(p.step) / float64(p.maxStep)
+	}
+	dist := float64(factor * p.total)
+	p.last = dist
+	return p.step == p.maxStep
+}
+
+// pathPosition returns the exact position after stepPath.
+func (p *swarmPath) pathPosition() (float64, float64) {
+	if p.maxStep == 0 || p.total == 0 {
+		return float64(p.wp.col), float64(p.wp.row)
+	}
+	t := p.last / p.total
+	u := 1 - t
+	return float64(u*p.startX) + float64(t*float64(p.wp.col)),
+		float64(u*p.startY) + float64(t*float64(p.wp.row))
+}
+
+// move advances the active path and runs the chain's completion events.
+func (s *swarm) move(sg *swarmGlyph) {
+	if !sg.path.active {
+		return
+	}
+	completed := sg.path.stepPath()
+	x, y := sg.path.pathPosition()
+	sg.exactX, sg.exactY = x, y
+	sg.col = int(math.RoundToEven(x))
+	sg.row = int(math.RoundToEven(y))
+	if !completed {
+		return
+	}
+	switch sg.path.kind {
+	case swarmPathOrigin:
+		area := sg.path.area
+		sg.path.active = false
+		sg.scene = swarmSceneNone
+		s.activateInner(sg, area, 0)
+	case swarmPathInner:
+		area, inner := sg.path.area, sg.path.inner
+		sg.path.active = false
+		switch {
+		case inner == 0:
+			s.activateInner(sg, area, 1)
+		case area+1 < sg.areaCount:
+			s.activateOrigin(sg, area+1)
+		default:
+			s.activateInput(sg)
+		}
+	case swarmPathInput:
+		sg.path.active = false
+		sg.layer = 0
+		sg.scene = swarmSceneInput
+		sg.sceneIndex = 0
+		sg.sceneTick = 0
+		sg.color = s.inputColor(sg, 0)
+	}
+}
+
+// inputColor returns an input scene frame color.
+func (s *swarm) inputColor(sg *swarmGlyph, index int) tarang.Color {
+	if s.unstyled {
+		return tarang.Color{}
+	}
+	return tteLerpColor(s.flash, sg.final, float64(min(max(index, 0), swarmFlashList))/float64(swarmFlashList))
+}
+
+// stepScene advances the glyph's active scene.
+func (s *swarm) stepScene(sg *swarmGlyph) {
+	switch sg.scene {
+	case swarmSceneFlash:
+		if sg.path.active && sg.path.total > 0 {
+			progress := clamp01(sg.path.last / sg.path.total)
+			index := int(math.RoundToEven(float64(len(s.groups[sg.swarm].flash)-1) * progress))
+			index = min(max(index, 0), len(s.groups[sg.swarm].flash)-1)
+			sg.color = s.groups[sg.swarm].flash[index]
+		}
+	case swarmSceneInput:
+		sg.color = s.inputColor(sg, sg.sceneIndex)
+		sg.sceneTick++
+		if sg.sceneTick >= 3 {
+			sg.sceneTick = 0
+			sg.sceneIndex++
+			if sg.sceneIndex >= swarmFlashList+1 {
+				sg.scene = swarmSceneNone
+				sg.sceneIndex = 0
+				sg.color = s.inputColor(sg, swarmFlashList)
+			}
+		}
+	}
+}
+
+// tickGlyph advances one glyph: motion, then its scene.
+func (s *swarm) tickGlyph(sg *swarmGlyph) {
+	s.move(sg)
+	s.stepScene(sg)
+	if !sg.path.active && sg.scene == swarmSceneNone {
+		sg.active = false
+		s.activeCount--
+	}
+}
+
+// advanceTick runs one terminaltexteffects frame.
+func (s *swarm) advanceTick() {
+	s.tick++
+	if s.totalTick > 0 && s.tick >= s.totalTick {
+		s.done = true
+	}
+
+	if s.pop > 0 || s.activeCount > 0 {
+		if s.pop > 0 && s.callNext {
+			s.callNext = false
+			s.pop--
+			s.current = s.pop
+			s.haveCurrent = true
+			s.activeArea = 0
+			group := &s.groups[s.current]
+			for _, gi := range group.chars {
+				sg := &s.glyphs[gi]
+				s.activateOrigin(sg, 0)
+				sg.visible = true
+				if !sg.active {
+					sg.active = true
+					s.activeCount++
+				}
+			}
+		}
+		if s.haveCurrent && s.activeCount < len(s.groups[s.current].chars) {
+			s.callNext = true
+		}
+		if s.haveCurrent {
+			group := &s.groups[s.current]
+			for _, gi := range group.chars {
+				sg := &s.glyphs[gi]
+				if sg.path.active && sg.path.kind == swarmPathOrigin && sg.path.area > s.activeArea {
+					s.activeArea = sg.path.area
+					for _, oj := range group.chars {
+						if oj == gi {
+							continue
+						}
+						if s.rng.float64() < swarmCoordination {
+							other := &s.glyphs[oj]
+							s.activateOrigin(other, s.activeArea)
+						}
+					}
+					break
+				}
+			}
+		}
+		for i := range s.glyphs {
+			if s.glyphs[i].active {
+				s.tickGlyph(&s.glyphs[i])
+			}
+		}
+	}
+}
+
+// Step advances the swarm by dt and draws the current frame.
 func (s *swarm) Step(dt time.Duration, dst *tarang.Frame) (bool, bool) {
 	if len(s.target.Glyphs) == 0 {
-		if s.cleared {
+		if s.drawn {
 			return false, true
 		}
 		dst.Clear(tarang.Style{})
-		s.cleared = true
+		s.drawn = true
+		s.done = true
 		return true, true
 	}
-
+	if s.done && s.drawn {
+		return false, true
+	}
 	if dt > 0 {
 		s.elapsed += dt
 	}
-	done := s.elapsed >= s.duration
-	travel := s.duration * 55 / 100
+	targetTick := s.targetTick()
 
-	dst.Clear(tarang.Style{})
-	for i, g := range s.target.Glyphs {
-		if done {
-			dst.SetGlyph(g.X, g.Y, g, tarang.Style{FG: s.colors[i]})
-			continue
-		}
-		if s.elapsed < s.peelAt[i] {
-			pt := 1.0
-			if travel > 0 {
-				pt = clamp01(float64(s.elapsed-s.startAt[s.group[i]]) / float64(travel))
+	if !s.drawn {
+		if s.duration > 0 && s.totalTick <= 1 {
+			if s.elapsed < s.duration {
+				s.drawn = true
+				s.render(dst)
+				return true, false
 			}
-			x, y := s.pathPos(s.group[i], pt, i)
-			dst.SetGlyph(int(math.Round(x)), int(math.Round(y)), g, tarang.Style{FG: s.color})
-			continue
+			s.advanceTick()
+			s.drawn = true
+			s.done = true
+			s.render(dst)
+			return true, true
 		}
-
-		glideDur := s.duration - s.peelAt[i]
-		if glideDur <= 0 {
-			dst.SetGlyph(g.X, g.Y, g, tarang.Style{FG: s.colors[i]})
-			continue
+		s.advanceTick()
+		s.drawn = true
+		for s.tick < targetTick && !s.done {
+			s.advanceTick()
 		}
-		t := ease.OutCubic(clamp01(float64(s.elapsed-s.peelAt[i]) / float64(glideDur)))
-		color := s.colors[i]
-		if s.color.Set {
-			color = s.color.Lerp(s.colors[i], t)
-		}
-		dst.SetGlyph(
-			lerpRound(s.peelX[i], g.X, t),
-			lerpRound(s.peelY[i], g.Y, t),
-			g,
-			tarang.Style{FG: color},
-		)
+		s.render(dst)
+		return true, s.done
 	}
-	return true, done
+	if s.duration > 0 && s.totalTick <= 1 {
+		if s.elapsed < s.duration {
+			return false, false
+		}
+		s.done = true
+		s.render(dst)
+		return true, true
+	}
+	if targetTick <= s.tick {
+		return false, false
+	}
+	for s.tick < targetTick && !s.done {
+		s.advanceTick()
+	}
+	s.render(dst)
+	return true, s.done
 }
 
-// pathPos evaluates swarm gi's curve at normalized time t with glyph i's
-// individual wobble applied.
-func (s *swarm) pathPos(gi int, t float64, i int) (float64, float64) {
-	t = clamp01(t)
-	base := gi * 4
-	x := bezier(s.ctrlX[base:base+4], t)
-	y := bezier(s.ctrlY[base:base+4], t)
-	wob := 2*math.Pi*2*t + s.orbitPhase[i]
-	return x + s.orbitAmp[i]*math.Cos(wob), y + s.orbitAmp[i]*math.Sin(wob)
+// targetTick maps elapsed time to the 1-based simulation tick.
+func (s *swarm) targetTick() int {
+	if s.duration > 0 {
+		return tteScaleTargetTick(s.elapsed, s.duration, s.totalTick) + 1
+	}
+	return tteScaleTargetTick(s.elapsed+time.Second/(2*tteTickRate), 0, 0) + 1
 }
 
-func bezier(p []float64, t float64) float64 {
-	u := 1 - t
-	return u*u*u*p[0] + 3*u*u*t*p[1] + 3*u*t*t*p[2] + t*t*t*p[3]
+// render paints layer 0 glyphs before layer 1 ones, in id order inside a layer.
+func (s *swarm) render(dst *tarang.Frame) {
+	dst.Clear(tarang.Style{})
+	for layer := range 2 {
+		for i := range s.glyphs {
+			sg := &s.glyphs[i]
+			if !sg.visible || sg.layer != layer {
+				continue
+			}
+			x, y := sg.col-1, s.height-sg.row
+			if x < 0 || x >= s.width || y < 0 || y >= s.height {
+				continue
+			}
+			dst.SetGlyph(x, y, s.target.Glyphs[i], tarang.Style{FG: sg.color})
+		}
+	}
+}
+
+// swarmOutSine mirrors terminaltexteffects' out_sine easing.
+func swarmOutSine(t float64) float64 {
+	return math.Sin((t * math.Pi) / 2)
 }

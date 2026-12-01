@@ -216,7 +216,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Fires glyphs inward from four perimeter launchers",
 		Snippet:  "tarang.New(text, effects.OrbitingVolley())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ffa15c", "#44d492", "#ffffff"},
 	},
 	"overflow": {
@@ -270,7 +270,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Disperses glyphs into concentric rings that spin and release",
 		Snippet:  "tarang.New(text, effects.Rings())",
 		Duration: 1800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#ab48ff", "#e7b2b2", "#fffebd"},
 	},
 	"scattered": {
@@ -333,7 +333,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Flies text in as small swarms that peel glyphs off",
 		Snippet:  "tarang.New(text, effects.Swarm())",
 		Duration: 1600 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#31a0d4", "#f2ea79", "#31b900", "#f0ff65"},
 	},
 	"sweep": {

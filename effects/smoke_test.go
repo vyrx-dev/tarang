@@ -9,15 +9,34 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
+// driveFrames renders every frame of fx at the native 60 FPS tick rate and
+// returns the rendered views, including the initial frame.
+func driveFrames(t *testing.T, fx tarang.Effect, width, height int) []string {
+	t.Helper()
+	p := tarang.New("amit", fx,
+		tarang.WithSeed(1),
+		tarang.WithSize(width, height),
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	)
+	views := []string{p.View()}
+	for range 2000 {
+		if p.Done() {
+			return views
+		}
+		p.Advance(time.Second / 60)
+		views = append(views, p.View())
+	}
+	t.Fatal("effect did not finish")
+	return nil
+}
+
 func TestSmokeCompletionAndZeroAlloc(t *testing.T) {
 	p := tarang.New("amit",
-		effects.Smoke(effects.WithSmokeDuration(400*time.Millisecond)),
+		effects.Smoke(),
 		tarang.WithColorProfile(tarang.ProfileNone),
 		tarang.WithMaxStep(100*time.Millisecond),
 	)
-	if got := p.View(); got != "    " {
-		t.Fatalf("start view = %q, want %q", got, "    ")
-	}
 
 	sawSmoke := false
 	for !p.Done() {
@@ -25,14 +44,14 @@ func TestSmokeCompletionAndZeroAlloc(t *testing.T) {
 		for y := range p.Frame().Height() {
 			for x := range p.Frame().Width() {
 				switch p.Frame().At(x, y).Rune {
-				case '▓', '▒', '░':
+				case '░', '▒', '▓':
 					sawSmoke = true
 				}
 			}
 		}
 	}
 	if !sawSmoke {
-		t.Fatal("expected billowing smoke glyphs before the front cleared")
+		t.Fatal("expected billowing smoke glyphs before the font colorized")
 	}
 	if got := p.View(); got != "amit" {
 		t.Fatalf("final view = %q, want %q", got, "amit")
@@ -46,6 +65,40 @@ func TestSmokeCompletionAndZeroAlloc(t *testing.T) {
 	})
 	if allocs != 0 {
 		t.Fatalf("Smoke allocs = %v, want 0", allocs)
+	}
+}
+
+func TestSmokeNativeTimingMatchesDefault(t *testing.T) {
+	def := driveFrames(t, effects.Smoke(), 4, 1)
+	zero := driveFrames(t, effects.Smoke(effects.WithSmokeDuration(0)), 4, 1)
+	if len(def) != len(zero) {
+		t.Fatalf("default frames = %d, WithSmokeDuration(0) frames = %d; want equal", len(def), len(zero))
+	}
+	for i := range def {
+		if def[i] != zero[i] {
+			t.Fatalf("frame %d differs between default and zero duration", i)
+		}
+	}
+}
+
+func TestSmokeDurationScaling(t *testing.T) {
+	fx := effects.Smoke(effects.WithSmokeDuration(500 * time.Millisecond))
+	f := tarang.NewFrame(8, 1)
+	fx.Init(tarang.ParseTarget("abcdefgh", 8, 1), 1)
+	if ch, dn := fx.Step(0, f); !ch || dn {
+		t.Fatalf("first step = (%v,%v), want (true,false)", ch, dn)
+	}
+	if _, dn := fx.Step(250*time.Millisecond, f); dn {
+		t.Fatal("finished before half the configured duration")
+	}
+	if _, dn := fx.Step(249*time.Millisecond, f); dn {
+		t.Fatal("finished before the configured duration")
+	}
+	if _, dn := fx.Step(time.Millisecond, f); !dn {
+		t.Fatal("did not finish at the configured duration")
+	}
+	if got := f.PlainString(); got != "abcdefgh" {
+		t.Fatalf("final frame = %q, want %q", got, "abcdefgh")
 	}
 }
 
@@ -108,63 +161,53 @@ func TestSmokeEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single glyph", func(t *testing.T) {
-		p := tarang.New("x",
-			effects.Smoke(effects.WithSmokeDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "x" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "x")
+		fx := effects.Smoke()
+		f := tarang.NewFrame(1, 1)
+		fx.Init(tarang.ParseTarget("x", 1, 1), 1)
+		ch, dn := fx.Step(0, f)
+		if !ch || dn {
+			t.Fatalf("first step = (%v,%v), want (true,false)", ch, dn)
+		}
+		for !dn {
+			_, dn = fx.Step(time.Second/60, f)
+		}
+		if got := f.PlainString(); got != "x" {
+			t.Fatalf("final frame = %q, want %q", got, "x")
 		}
 	})
 
-	t.Run("wide glyph", func(t *testing.T) {
-		p := tarang.New("中",
-			effects.Smoke(effects.WithSmokeDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "中" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
-		}
-		checkWideCellInvariant(t, p.Frame())
-	})
-
-	t.Run("emoji cluster", func(t *testing.T) {
-		const text = "a👨‍👩‍👧‍👦b"
-		p := tarang.New(text,
-			effects.Smoke(effects.WithSmokeDuration(100*time.Millisecond)),
-			tarang.WithColorProfile(tarang.ProfileNone),
-			tarang.WithMaxStep(100*time.Millisecond),
-		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != text {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), text)
-		}
-		checkWideCellInvariant(t, p.Frame())
+	t.Run("wide cjk emoji", func(t *testing.T) {
+		batchFCheckWide(t, effects.Smoke())
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
 		p := tarang.New("amit",
-			effects.Smoke(effects.WithSmokeDuration(100*time.Millisecond)),
+			effects.Smoke(),
 			tarang.WithSize(1, 1),
 			tarang.WithColorProfile(tarang.ProfileNone),
 			tarang.WithMaxStep(100*time.Millisecond),
 		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "a" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "a")
+		for !p.Done() {
+			p.Advance(100 * time.Millisecond)
+		}
+		if got := p.View(); got != "a" {
+			t.Fatalf("final view = %q, want %q", got, "a")
 		}
 	})
 
 	t.Run("post-done steps keep the final frame", func(t *testing.T) {
-		fx := effects.Smoke(effects.WithSmokeDuration(100 * time.Millisecond))
+		fx := effects.Smoke()
 		f := tarang.NewFrame(2, 1)
 		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
 		fx.Step(0, f)
-		fx.Step(100*time.Millisecond, f)
+		for i := range 200 {
+			if _, dn := fx.Step(time.Second/60, f); dn {
+				break
+			}
+			if i == 199 {
+				t.Fatal("effect did not finish")
+			}
+		}
 		if _, dn := fx.Step(time.Second, f); !dn {
 			t.Fatal("post-done step must stay done")
 		}
@@ -172,59 +215,69 @@ func TestSmokeEdgeCases(t *testing.T) {
 			t.Fatalf("post-done frame = %q, want %q", got, "ab")
 		}
 	})
+}
 
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Smoke(effects.WithSmokeDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1599*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1600ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1600ms default duration")
+func TestSmokeOptions(t *testing.T) {
+	t.Run("starting color tints idle text", func(t *testing.T) {
+		start := tarang.RGB(1, 2, 3)
+		fx := effects.Smoke(effects.WithSmokeColor(start))
+		f := tarang.NewFrame(6, 1)
+		fx.Init(tarang.ParseTarget("abcdef", 6, 1), 1)
+		fx.Step(0, f)
+		if !frameHasColor(f, start) {
+			t.Fatal("idle glyphs were not drawn in the starting color")
 		}
 	})
 
-	t.Run("unset smoke color is unstyled", func(t *testing.T) {
-		p := tarang.New("abcdefghij",
-			effects.Smoke(
-				effects.WithSmokeDuration(400*time.Millisecond),
-				effects.WithSmokeColor(tarang.Color{}),
-			),
-			tarang.WithMaxStep(100*time.Millisecond),
+	t.Run("custom gradient settles", func(t *testing.T) {
+		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
+		p := tarang.New("ab",
+			effects.Smoke(effects.WithSmokeGradient(g)),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(3*time.Second),
 		)
-		found := false
-		for !p.Done() && !found {
-			p.Advance(10 * time.Millisecond)
-			for y := range p.Frame().Height() {
-				for x := range p.Frame().Width() {
-					c := p.Frame().At(x, y)
-					switch c.Rune {
-					case '▓', '▒', '░':
-						found = true
-						if !c.Style.IsZero() {
-							t.Fatalf("smoke cell (%d,%d) style = %+v, want zero", x, y, c.Style)
-						}
-					}
-				}
-			}
+		for !p.Done() {
+			p.Advance(100 * time.Millisecond)
 		}
-		if !found {
-			t.Fatal("expected smoke glyphs with an unset smoke color")
+		if !strings.Contains(p.View(), "38;2;9;8;7") {
+			t.Fatalf("final view missing custom gradient: %q", p.View())
 		}
 	})
 
 	t.Run("empty gradient settles unstyled", func(t *testing.T) {
 		p := tarang.New("ab",
-			effects.Smoke(
-				effects.WithSmokeDuration(100*time.Millisecond),
-				effects.WithSmokeGradient(tarang.Gradient{}),
-			),
-			tarang.WithMaxStep(100*time.Millisecond),
+			effects.Smoke(effects.WithSmokeGradient(tarang.Gradient{})),
+			tarang.WithMaxStep(3*time.Second),
 		)
-		p.Advance(100 * time.Millisecond)
+		for !p.Done() {
+			p.Advance(100 * time.Millisecond)
+		}
 		if strings.Contains(p.View(), "\x1b") {
 			t.Fatalf("settled view contains ANSI: %q", p.View())
+		}
+	})
+
+	t.Run("unset starting color leaves idle glyphs unstyled", func(t *testing.T) {
+		fx := effects.Smoke(effects.WithSmokeColor(tarang.Color{}))
+		f := tarang.NewFrame(6, 1)
+		fx.Init(tarang.ParseTarget("abcdef", 6, 1), 1)
+		fx.Step(0, f)
+		idle := 0
+		for y := range f.Height() {
+			for x := range f.Width() {
+				c := f.At(x, y)
+				switch c.Rune {
+				case '░', '▒', '▓':
+					continue
+				}
+				idle++
+				if !c.Style.IsZero() {
+					t.Fatalf("idle glyph at (%d,%d) is styled: %+v", x, y, c.Style)
+				}
+			}
+		}
+		if idle == 0 {
+			t.Fatal("expected at least one idle glyph on the first frame")
 		}
 	})
 }

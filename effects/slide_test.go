@@ -10,141 +10,211 @@ import (
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func TestSlideSettlementAndZeroAlloc(t *testing.T) {
-	p := tarang.New("amit",
-		effects.Slide(
-			effects.WithSlideDuration(400*time.Millisecond),
-			effects.WithSlideDirection(effects.LeftToRight),
-			effects.WithSlideEase(ease.Linear),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
-	if got := p.View(); got != "    " {
-		t.Fatalf("t=0 slide = %q, want %q", got, "    ")
-	}
-	p.Advance(100 * time.Millisecond)
-	p.Advance(100 * time.Millisecond) // p=0.5 -> glyphs at x=2,3 -> "it  "
-	if got := p.View(); got != "it  " {
-		t.Fatalf("t=200ms slide = %q, want %q", got, "it  ")
-	}
-	p.Advance(100 * time.Millisecond)
-	p.Advance(100 * time.Millisecond)
-	if !p.Done() || p.View() != "amit" {
-		t.Fatalf("done=%v view=%q", p.Done(), p.View())
-	}
-	buf := make([]byte, 0, 1024)
-	allocs := testing.AllocsPerRun(50, func() {
-		p.Reset()
-		p.Advance(33 * time.Millisecond)
-		buf = p.AppendANSI(buf[:0])
-	})
-	if allocs != 0 {
-		t.Fatalf("Slide allocs = %v, want 0", allocs)
-	}
-}
+// slideTick advances exactly one authentic 60 FPS frame.
+const slideTick = time.Second/60 + time.Nanosecond
 
-func TestSlideGoldenANSI(t *testing.T) {
-	p := tarang.New("ab",
-		effects.Slide(
-			effects.WithSlideDuration(100*time.Millisecond),
-			effects.WithSlideEase(ease.Linear),
-			effects.WithSlideGradient(tarang.NewGradient(
-				tarang.RGB(255, 0, 0),
-				tarang.RGB(0, 0, 255),
-			)),
-		),
-	)
-
-	steps := []struct {
-		name string
-		want string
-	}{
-		{
-			name: "start",
-			want: "  ",
-		},
-		{
-			name: "half",
-			want: "\x1b[38;2;0;0;255mb\x1b[0m ",
-		},
-		{
-			name: "done",
-			want: "\x1b[38;2;255;0;0ma\x1b[38;2;0;0;255mb\x1b[0m",
-		},
-	}
-
-	if got := p.View(); got != steps[0].want {
-		t.Fatalf("%s view = %q, want %q", steps[0].name, got, steps[0].want)
-	}
-	for i := 1; i < len(steps); i++ {
-		p.Advance(50 * time.Millisecond)
-		if got := p.View(); got != steps[i].want {
-			t.Fatalf("%s view = %q, want %q", steps[i].name, got, steps[i].want)
-		}
+func slideTicks(t *testing.T, text string, fx tarang.Effect) int {
+	t.Helper()
+	p := tarang.New(text, fx, tarang.WithColorProfile(tarang.ProfileNone))
+	ticks := 1
+	for !p.Done() && ticks < 2000 {
+		p.Advance(slideTick)
+		ticks++
 	}
 	if !p.Done() {
-		t.Fatal("expected Done after the final step")
+		t.Fatalf("effect did not finish within 2000 native ticks")
 	}
+	return ticks
 }
 
-func TestSlideDirections(t *testing.T) {
-	target := tarang.ParseTarget("ab\ncd", 0, 0)
+func slideViews(t *testing.T, text string, fx tarang.Effect, n int) []string {
+	t.Helper()
+	p := tarang.New(text, fx, tarang.WithColorProfile(tarang.ProfileNone))
+	views := make([]string, 0, n)
+	views = append(views, p.View())
+	for len(views) < n && !p.Done() {
+		p.Advance(slideTick)
+		views = append(views, p.View())
+	}
+	return views
+}
+
+func TestSlideNativeDefaults(t *testing.T) {
+	t.Run("authentic tick counts", func(t *testing.T) {
+		// One row group starts on frame 3 and reveals one glyph per frame;
+		// every glyph then plays an 11-frame gradient for 6 frames each.
+		if got := slideTicks(t, "amit", effects.Slide()); got != 71 {
+			t.Fatalf("native ticks for amit = %d, want 71", got)
+		}
+		if got := slideTicks(t, "ab\ncd", effects.Slide()); got != 72 {
+			t.Fatalf("native ticks for 2 rows = %d, want 72", got)
+		}
+	})
+
+	t.Run("duration zero matches default", func(t *testing.T) {
+		base := slideViews(t, "ab\ncd", effects.Slide(), 40)
+		zero := slideViews(t, "ab\ncd", effects.Slide(effects.WithSlideDuration(0)), 40)
+		if len(base) != len(zero) {
+			t.Fatalf("frame counts differ: %d vs %d", len(base), len(zero))
+		}
+		for i := range base {
+			if base[i] != zero[i] {
+				t.Fatalf("frame %d differs: %q vs %q", i, base[i], zero[i])
+			}
+		}
+	})
+
+	t.Run("final frame", func(t *testing.T) {
+		p := tarang.New("amit", effects.Slide())
+		driveToDone(t, p)
+		if got := p.Frame().PlainString(); got != "amit" {
+			t.Fatalf("final plain = %q, want %q", got, "amit")
+		}
+		checkWideCellInvariant(t, p.Frame())
+	})
+}
+
+func TestSlideDurationScaling(t *testing.T) {
+	t.Run("finishes at the requested duration", func(t *testing.T) {
+		fx := effects.Slide(
+			effects.WithSlideDuration(300*time.Millisecond),
+			effects.WithSlideGradient(tarang.Gradient{}),
+		)
+		target := tarang.ParseTarget("ab\ncd", 0, 0)
+		f := tarang.NewFrame(target.Width, target.Height)
+		fx.Init(target, 1)
+		if _, dn := fx.Step(300*time.Millisecond-time.Nanosecond, f); dn {
+			t.Fatal("finished before the configured duration")
+		}
+		if _, dn := fx.Step(time.Nanosecond, f); !dn {
+			t.Fatal("did not finish at the configured duration")
+		}
+		if got := f.PlainString(); got != "ab\ncd" {
+			t.Fatalf("final frame = %q, want %q", got, "ab\ncd")
+		}
+	})
+
+	t.Run("very short duration still completes", func(t *testing.T) {
+		fx := effects.Slide(
+			effects.WithSlideDuration(10*time.Millisecond),
+			effects.WithSlideGradient(tarang.Gradient{}),
+		)
+		target := tarang.ParseTarget("ab", 0, 0)
+		f := tarang.NewFrame(target.Width, target.Height)
+		fx.Init(target, 1)
+		if _, dn := fx.Step(9*time.Millisecond, f); dn {
+			t.Fatal("finished before 10ms")
+		}
+		if _, dn := fx.Step(time.Millisecond, f); !dn {
+			t.Fatal("did not finish at 10ms")
+		}
+	})
+}
+
+func TestSlideDirectionOrder(t *testing.T) {
 	tests := []struct {
-		name string
-		dir  effects.Direction
+		name  string
+		dir   effects.Direction
+		first string
 	}{
-		{"left to right", effects.LeftToRight},
-		{"right to left", effects.RightToLeft},
-		{"top to bottom", effects.TopToBottom},
-		{"bottom to top", effects.BottomToTop},
-		{"diagonal", effects.Diagonal},
+		// Rows start at the top; the first row reveals from the left edge.
+		{"left to right", effects.LeftToRight, "b \n  "},
+		{"right to left", effects.RightToLeft, " a\n  "},
+		// Columns start at the left; top rows enter from above.
+		{"top to bottom", effects.TopToBottom, "a \n  "},
+		{"bottom to top", effects.BottomToTop, "  \nc "},
+		// Diagonals enter from the bottom-left.
+		{"diagonal", effects.Diagonal, "a \n  "},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fx := effects.Slide(
-				effects.WithSlideDuration(100*time.Millisecond),
-				effects.WithSlideDirection(tt.dir),
-				effects.WithSlideEase(ease.Linear),
-				effects.WithSlideGradient(tarang.Gradient{}),
+			p := tarang.New("ab\ncd",
+				effects.Slide(
+					effects.WithSlideDirection(tt.dir),
+					effects.WithSlideGradient(tarang.Gradient{}),
+				),
+				tarang.WithColorProfile(tarang.ProfileNone),
 			)
-			f := tarang.NewFrame(target.Width, target.Height)
-			fx.Init(target, 1)
-			fx.Step(0, f)
-			if got := f.PlainString(); got != "  \n  " {
-				t.Fatalf("start = %q, want off-frame start", got)
+			for range 400 {
+				if strings.TrimSpace(p.View()) != "" {
+					break
+				}
+				p.Advance(slideTick)
 			}
-			if _, dn := fx.Step(200*time.Millisecond, f); !dn {
-				t.Fatal("did not finish within the staggered total duration")
+			if got := p.View(); got != tt.first {
+				t.Fatalf("first visible frame = %q, want %q", got, tt.first)
 			}
-			if got := f.PlainString(); got != "ab\ncd" {
-				t.Fatalf("done = %q, want %q", got, "ab\ncd")
+			driveToDone(t, p)
+			if got := p.View(); got != "ab\ncd" {
+				t.Fatalf("final view = %q, want %q", got, "ab\ncd")
 			}
 		})
 	}
 }
 
-func TestSlideStagger(t *testing.T) {
-	p := tarang.New("ab\ncd",
-		effects.Slide(
-			effects.WithSlideDuration(100*time.Millisecond),
-			effects.WithSlideEase(ease.Linear),
-			effects.WithSlideStagger(100*time.Millisecond),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		),
-		tarang.WithColorProfile(tarang.ProfileNone),
+func TestSlideGradient(t *testing.T) {
+	// Slide's final gradient is vertical: the top row is the final stop and the
+	// bottom row the first stop.
+	fx := effects.Slide(
+		effects.WithSlideDuration(time.Second),
+		effects.WithSlideGradient(tarang.NewGradient(
+			tarang.RGB(255, 0, 0),
+			tarang.RGB(0, 0, 255),
+		)),
 	)
-	if got := p.View(); got != "  \n  " {
-		t.Fatalf("t=0 view = %q, want off-frame start", got)
+	target := tarang.ParseTarget("a\nb", 0, 0)
+	f := tarang.NewFrame(target.Width, target.Height)
+	fx.Init(target, 1)
+	fx.Step(time.Second, f)
+
+	if got := f.At(0, 0).Style.FG; got != tarang.RGB(0, 0, 255) {
+		t.Fatalf("top row color = %v, want blue", got)
 	}
-	p.Advance(100 * time.Millisecond)
-	if got := p.View(); got != "ab\n  " {
-		t.Fatalf("t=100ms view = %q, want %q", got, "ab\n  ")
+	if got := f.At(0, 1).Style.FG; got != tarang.RGB(255, 0, 0) {
+		t.Fatalf("bottom row color = %v, want red", got)
 	}
-	p.Advance(100 * time.Millisecond)
-	if !p.Done() || p.View() != "ab\ncd" {
-		t.Fatalf("done=%v view=%q", p.Done(), p.View())
+}
+
+func TestSlideStagger(t *testing.T) {
+	// The TTE default gap is two frames; zero frames compresses the schedule
+	// and six frames (100ms) stretches it.
+	gap0 := slideTicks(t, "ab\ncd", effects.Slide(effects.WithSlideStagger(0)))
+	def := slideTicks(t, "ab\ncd", effects.Slide())
+	gap6 := slideTicks(t, "ab\ncd", effects.Slide(effects.WithSlideStagger(100*time.Millisecond)))
+	if neg := slideTicks(t, "ab\ncd", effects.Slide(effects.WithSlideStagger(-time.Second))); neg != def {
+		t.Fatalf("negative stagger ticks = %d, want default %d", neg, def)
+	}
+
+	if gap0 >= def || def >= gap6 {
+		t.Fatalf("tick counts gap0=%d default=%d gap6=%d, want increasing", gap0, def, gap6)
+	}
+	if gap0 != 68 {
+		t.Fatalf("gap0 ticks = %d, want 68", gap0)
+	}
+	if gap6 != 80 {
+		t.Fatalf("gap6 ticks = %d, want 80", gap6)
+	}
+}
+
+func TestSlideEaseChangesMotion(t *testing.T) {
+	text := "abcdefghij"
+	def := slideViews(t, text, effects.Slide(effects.WithSlideGradient(tarang.Gradient{})), 20)
+	linear := slideViews(t, text, effects.Slide(
+		effects.WithSlideEase(ease.Linear),
+		effects.WithSlideGradient(tarang.Gradient{}),
+	), 20)
+	same := len(def) == len(linear)
+	if same {
+		for i := range def {
+			if def[i] != linear[i] {
+				same = false
+				break
+			}
+		}
+	}
+	if same {
+		t.Fatal("linear and in-out-quad produced identical frame sequences")
 	}
 }
 
@@ -162,142 +232,97 @@ func TestSlideEdgeCases(t *testing.T) {
 	})
 
 	t.Run("single glyph", func(t *testing.T) {
-		p := tarang.New("x",
-			effects.Slide(
-				effects.WithSlideDuration(100*time.Millisecond),
-				effects.WithSlideEase(ease.Linear),
-				effects.WithSlideGradient(tarang.Gradient{}),
-			),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		if got := p.View(); got != " " {
-			t.Fatalf("t=0 view = %q, want off-frame start", got)
-		}
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "x" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "x")
+		p := tarang.New("x", effects.Slide(), tarang.WithColorProfile(tarang.ProfileNone))
+		driveToDone(t, p)
+		if got := p.View(); got != "x" {
+			t.Fatalf("final view = %q, want %q", got, "x")
 		}
 	})
 
 	t.Run("wide glyph", func(t *testing.T) {
-		p := tarang.New("中",
-			effects.Slide(
-				effects.WithSlideDuration(100*time.Millisecond),
-				effects.WithSlideEase(ease.Linear),
-				effects.WithSlideGradient(tarang.Gradient{}),
-			),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		if got := p.View(); got != "  " {
-			t.Fatalf("t=0 view = %q, want off-frame start", got)
+		p := tarang.New("中", effects.Slide(), tarang.WithColorProfile(tarang.ProfileNone))
+		driveToDone(t, p)
+		if got := p.View(); got != "中" {
+			t.Fatalf("final view = %q, want %q", got, "中")
 		}
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "中" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "中")
-		}
+		checkWideCellInvariant(t, p.Frame())
 	})
 
 	t.Run("tiny bounds", func(t *testing.T) {
-		p := tarang.New("amit",
-			effects.Slide(
-				effects.WithSlideDuration(100*time.Millisecond),
-				effects.WithSlideEase(ease.Linear),
-				effects.WithSlideGradient(tarang.Gradient{}),
-			),
-			tarang.WithSize(1, 1),
-			tarang.WithColorProfile(tarang.ProfileNone),
-		)
-		if got := p.View(); got != " " {
-			t.Fatalf("t=0 view = %q, want off-frame start", got)
-		}
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "a" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "a")
-		}
-	})
-
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Slide(
-			effects.WithSlideDuration(0),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(899*time.Millisecond, f); dn {
-			t.Fatal("finished before the 900ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 900ms default duration")
-		}
-	})
-
-	t.Run("negative stagger keeps default", func(t *testing.T) {
-		fx := effects.Slide(
-			effects.WithSlideDuration(100*time.Millisecond),
-			effects.WithSlideStagger(-time.Second),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 2)
-		fx.Init(tarang.ParseTarget("ab\ncd", 2, 2), 1)
-		if _, dn := fx.Step(139*time.Millisecond, f); dn {
-			t.Fatal("finished before the default 40ms row stagger elapsed")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at 40ms stagger plus 100ms duration")
+		p := tarang.New("amit", effects.Slide(),
+			tarang.WithSize(1, 1), tarang.WithColorProfile(tarang.ProfileNone))
+		driveToDone(t, p)
+		if got := p.View(); got != "a" {
+			t.Fatalf("final view = %q, want %q", got, "a")
 		}
 	})
 
 	t.Run("nil ease keeps default", func(t *testing.T) {
-		fx := effects.Slide(
-			effects.WithSlideDuration(100*time.Millisecond),
-			effects.WithSlideEase(nil),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		fx.Step(0, f)
-		if got := f.PlainString(); got != "  " {
-			t.Fatalf("t=0 frame = %q, want off-frame start", got)
-		}
-		if _, dn := fx.Step(100*time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the configured duration")
+		base := slideViews(t, "ab\ncd", effects.Slide(), 30)
+		nilEase := slideViews(t, "ab\ncd", effects.Slide(effects.WithSlideEase(nil)), 30)
+		for i := range base {
+			if base[i] != nilEase[i] {
+				t.Fatalf("frame %d = %q, want default %q", i, nilEase[i], base[i])
+			}
 		}
 	})
 
 	t.Run("empty gradient is unstyled", func(t *testing.T) {
-		p := tarang.New("ab",
-			effects.Slide(
-				effects.WithSlideDuration(100*time.Millisecond),
-				effects.WithSlideEase(ease.Linear),
-				effects.WithSlideGradient(tarang.Gradient{}),
-			),
-		)
-		if got := p.View(); got != "  " {
-			t.Fatalf("t=0 view = %q, want off-frame start", got)
+		p := tarang.New("ab", effects.Slide(effects.WithSlideGradient(tarang.Gradient{})))
+		driveToDone(t, p)
+		if got := p.View(); got != "ab" {
+			t.Fatalf("final view = %q, want %q", got, "ab")
 		}
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "ab" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "ab")
+		if strings.Contains(p.View(), "\x1b[38;2;") {
+			t.Fatalf("unstyled final frame contains color: %q", p.View())
+		}
+	})
+
+	t.Run("reset and determinism", func(t *testing.T) {
+		newPlayer := func() *tarang.Player {
+			return tarang.New("amit", effects.Slide(), tarang.WithSeed(7), tarang.WithColorProfile(tarang.ProfileNone))
+		}
+		p := newPlayer()
+		p.Advance(12 * slideTick)
+		mid := p.View()
+		p.Reset()
+		p.Advance(12 * slideTick)
+		if got := p.View(); got != mid {
+			t.Fatalf("view after Reset = %q, want %q", got, mid)
+		}
+		other := newPlayer()
+		other.Advance(12 * slideTick)
+		if got := other.View(); got != mid {
+			t.Fatalf("same-seed view = %q, want %q", got, mid)
 		}
 	})
 
 	t.Run("post-done steps keep the final frame", func(t *testing.T) {
-		fx := effects.Slide(
-			effects.WithSlideDuration(100*time.Millisecond),
-			effects.WithSlideEase(ease.Linear),
-			effects.WithSlideGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		fx.Step(0, f)
-		fx.Step(100*time.Millisecond, f)
-		if _, dn := fx.Step(time.Second, f); !dn {
-			t.Fatal("post-done step must stay done")
+		p := tarang.New("ab", effects.Slide(), tarang.WithColorProfile(tarang.ProfileNone))
+		driveToDone(t, p)
+		before := p.View()
+		for _, dt := range []time.Duration{slideTick, 0, -slideTick, time.Hour} {
+			if p.Advance(dt) {
+				t.Fatalf("Advance(%v) after Done reported a change", dt)
+			}
 		}
-		if got := f.PlainString(); got != "ab" {
-			t.Fatalf("post-done frame = %q, want %q", got, "ab")
+		if got := p.View(); got != before {
+			t.Fatalf("post-done view = %q, want %q", got, before)
 		}
 	})
+}
+
+func TestSlideZeroAlloc(t *testing.T) {
+	p := tarang.New("amit", effects.Slide())
+	buf := make([]byte, 0, 1<<20)
+	allocs := testing.AllocsPerRun(50, func() {
+		p.Reset()
+		p.Advance(33 * time.Millisecond)
+		buf = p.AppendANSI(buf[:0])
+	})
+	if allocs != 0 {
+		t.Fatalf("Slide allocs = %v, want 0", allocs)
+	}
 }
 
 func benchmarkSlide(b *testing.B, width, height int) {

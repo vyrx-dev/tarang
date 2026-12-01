@@ -283,7 +283,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Splits text in two halves and slides them together from opposite edges",
 		Snippet:  "tarang.New(text, effects.Slice())",
 		Duration: 1100 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#8a008a", "#00d1ff", "#ffffff"},
 	},
 	"slide": {
@@ -292,7 +292,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Slides rows or columns from an edge into place",
 		Snippet:  "tarang.New(text, effects.Slide())",
 		Duration: 900 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#833ab4", "#fd1d1d", "#fcb045"},
 	},
 	"smoke": {
@@ -400,7 +400,7 @@ var catalog = map[string]catalogEntry{
 		Summary:  "Directional reveal with a gradient edge",
 		Snippet:  "tarang.New(text, effects.Wipe())",
 		Duration: 800 * time.Millisecond,
-		Ready:    false,
+		Ready:    true,
 		Colors:   []string{"#833ab4", "#fd1d1d", "#fcb045"},
 	},
 }

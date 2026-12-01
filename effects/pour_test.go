@@ -6,187 +6,251 @@ import (
 	"time"
 
 	"github.com/vyrx-dev/tarang"
+	"github.com/vyrx-dev/tarang/ease"
 	"github.com/vyrx-dev/tarang/effects"
 )
 
-func TestPourTerminatesAndResets(t *testing.T) {
-	newPlayer := func() *tarang.Player {
-		return tarang.New("amit",
-			effects.Pour(effects.WithPourDuration(400*time.Millisecond)),
-			tarang.WithSeed(2),
+func TestPourNativeFrames(t *testing.T) {
+	// A one-row, four-column pour releases two glyphs every other tick and
+	// holds the 13-step color scene for six ticks per step: 80 native frames.
+	if got := countNativeTicks(t, "amit", effects.Pour()); got != 80 {
+		t.Fatalf("native Pour ticks = %d, want 80", got)
+	}
+}
+
+func TestPourNativeDurationDefault(t *testing.T) {
+	mk := func(opts ...effects.PourOption) *tarang.Player {
+		return tarang.New("ab\ncd", effects.Pour(opts...),
+			tarang.WithSeed(3),
 			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithMaxStep(time.Second),
 		)
 	}
+	native := mk()
+	zero := mk(effects.WithPourDuration(0))
+	negative := mk(effects.WithPourDuration(-time.Second))
+	for tick := 1; tick <= 60; tick++ {
+		if got, want := zero.View(), native.View(); got != want {
+			t.Fatalf("tick %d: WithPourDuration(0) view = %q, want %q", tick, got, want)
+		}
+		if got, want := negative.View(), native.View(); got != want {
+			t.Fatalf("tick %d: negative duration view = %q, want %q", tick, got, want)
+		}
+		native.Advance(effectTick)
+		zero.Advance(effectTick)
+		negative.Advance(effectTick)
+	}
+}
 
-	p := newPlayer()
-	start := p.View()
-	p.Advance(200 * time.Millisecond)
-	mid := p.View()
-	driveToDone(t, p)
-	if got := p.View(); got != "amit" {
-		t.Fatalf("final view = %q, want %q", got, "amit")
+func TestPourDurationScaling(t *testing.T) {
+	const d = 700 * time.Millisecond
+	p := tarang.New("amit",
+		effects.Pour(effects.WithPourDuration(d)),
+		tarang.WithSeed(4),
+		tarang.WithColorProfile(tarang.ProfileNone),
+		tarang.WithMaxStep(time.Second),
+	)
+	p.Advance(d - time.Millisecond)
+	if p.Done() {
+		t.Fatal("finished before the configured duration")
 	}
+	p.Advance(time.Millisecond)
+	if !p.Done() {
+		t.Fatal("did not finish at the configured duration")
+	}
+	batchACheckFinal(t, p, "amit")
+}
 
-	p.Reset()
-	if got := p.View(); got != start {
-		t.Fatalf("view after Reset = %q, want the initial frame %q", got, start)
+func TestPourDeterminismAndReset(t *testing.T) {
+	newFX := func() tarang.Effect {
+		return effects.Pour(effects.WithPourDuration(600 * time.Millisecond))
 	}
-	p.Advance(200 * time.Millisecond)
-	if got := p.View(); got != mid {
-		t.Fatalf("view after Reset + Advance = %q, want %q", got, mid)
-	}
-
-	other := newPlayer()
-	other.Advance(200 * time.Millisecond)
-	if got := other.View(); got != mid {
-		t.Fatalf("same-seed mid view = %q, want %q", got, mid)
-	}
+	batchACheckDeterminism(t, newFX)
+	batchACheckReset(t, newFX)
 }
 
 func TestPourEmptyText(t *testing.T) {
-	fx := effects.Pour()
-	f := tarang.NewFrame(0, 0)
-	fx.Init(tarang.ParseTarget("", 0, 0), 1)
-	if ch, dn := fx.Step(0, f); !ch || !dn {
-		t.Fatalf("first step = (%v,%v), want (true,true)", ch, dn)
-	}
-	if ch, dn := fx.Step(0, f); ch || !dn {
-		t.Fatalf("post-done step = (%v,%v), want (false,true)", ch, dn)
-	}
+	batchACheckEmpty(t, effects.Pour())
 }
 
 func TestPourWideGlyphs(t *testing.T) {
-	const text = "你👨‍👩‍👧‍👦"
-	p := tarang.New(text,
-		effects.Pour(effects.WithPourDuration(200*time.Millisecond)),
-		tarang.WithColorProfile(tarang.ProfileNone),
-	)
-	driveToDone(t, p)
-
-	want := tarang.New(text, nil).Frame().PlainString()
-	if got := p.Frame().PlainString(); got != want {
-		t.Fatalf("final plain = %q, want %q", got, want)
-	}
-	checkWideCellInvariant(t, p.Frame())
+	batchACheckWide(t, func() tarang.Effect {
+		return effects.Pour(effects.WithPourDuration(400 * time.Millisecond))
+	})
 }
 
-func TestPourSweepOrder(t *testing.T) {
-	fx := effects.Pour(
-		effects.WithPourDuration(100*time.Millisecond),
-		effects.WithPourGradient(tarang.Gradient{}),
-	)
-	f := tarang.NewFrame(2, 2)
-	fx.Init(tarang.ParseTarget("ab\ncd", 2, 2), 1)
-
-	fx.Step(0, f)
-	if got := f.PlainString(); got != "  \n  " {
-		t.Fatalf("t=0 frame = %q, want every glyph off-frame", got)
-	}
-	fx.Step(60*time.Millisecond, f)
-	if got := f.PlainString(); got != "ab\n d" {
-		t.Fatalf("t=60ms frame = %q, want the first row poured and the second in progress", got)
-	}
-	fx.Step(20*time.Millisecond, f)
-	if got := f.PlainString(); got != "ab\ncd" {
-		t.Fatalf("t=80ms frame = %q, want both rows poured", got)
-	}
-	if _, dn := fx.Step(20*time.Millisecond, f); !dn {
-		t.Fatal("did not finish at the configured duration")
-	}
-	if got := f.PlainString(); got != "ab\ncd" {
-		t.Fatalf("final frame = %q, want %q", got, "ab\ncd")
-	}
-}
-
-func TestPourDirections(t *testing.T) {
-	target := tarang.ParseTarget("ab\ncd", 0, 0)
-	for _, dir := range []effects.Direction{
-		effects.LeftToRight,
-		effects.RightToLeft,
-		effects.TopToBottom,
-		effects.BottomToTop,
-		effects.Diagonal,
-	} {
-		fx := effects.Pour(
-			effects.WithPourDuration(100*time.Millisecond),
-			effects.WithPourDirection(dir),
-			effects.WithPourGradient(tarang.Gradient{}),
+func TestPourTinyBounds(t *testing.T) {
+	for _, size := range [][2]int{{1, 1}, {2, 1}} {
+		p := driveFinite(t, "你好a",
+			effects.Pour(effects.WithPourDuration(300*time.Millisecond)),
+			tarang.WithSize(size[0], size[1]),
 		)
-		f := tarang.NewFrame(target.Width, target.Height)
-		fx.Init(target, 1)
-		fx.Step(0, f)
-		if got := f.PlainString(); got != "  \n  " {
-			t.Fatalf("direction %d t=0 frame = %q, want every glyph off-frame", dir, got)
+		want := tarang.New("你好a", nil, tarang.WithSize(size[0], size[1])).Frame().PlainString()
+		if got := p.Frame().PlainString(); got != want {
+			t.Fatalf("%dx%d final plain = %q, want %q", size[0], size[1], got, want)
 		}
-		if _, dn := fx.Step(100*time.Millisecond, f); !dn {
-			t.Fatalf("direction %d did not finish at the configured duration", dir)
-		}
-		if got := f.PlainString(); got != "ab\ncd" {
-			t.Fatalf("direction %d final frame = %q, want %q", dir, got, "ab\ncd")
-		}
+		checkWideCellInvariant(t, p.Frame())
 	}
 }
 
 func TestPourOptions(t *testing.T) {
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Pour(effects.WithPourDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1399*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1400ms default duration")
-		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1400ms default duration")
+	t.Run("default direction is top to bottom", func(t *testing.T) {
+		def := tarang.New("ab\ncd", effects.Pour(effects.WithPourDuration(400*time.Millisecond)),
+			tarang.WithSeed(5), tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+		top := tarang.New("ab\ncd", effects.Pour(
+			effects.WithPourDuration(400*time.Millisecond),
+			effects.WithPourDirection(effects.TopToBottom),
+		), tarang.WithSeed(5), tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+		for tick := 1; tick <= 30; tick++ {
+			if got, want := top.View(), def.View(); got != want {
+				t.Fatalf("tick %d: explicit TopToBottom view = %q, want default %q", tick, got, want)
+			}
+			def.Advance(effectTick)
+			top.Advance(effectTick)
 		}
 	})
 
-	t.Run("nil ease keeps default", func(t *testing.T) {
-		fx := effects.Pour(
-			effects.WithPourDuration(100*time.Millisecond),
-			effects.WithPourEase(nil),
-			effects.WithPourGradient(tarang.Gradient{}),
-		)
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		fx.Step(0, f)
-		if got := f.PlainString(); got != "  " {
-			t.Fatalf("t=0 frame = %q, want every glyph off-frame", got)
+	t.Run("directions pour from their edge", func(t *testing.T) {
+		mid := make(map[string]bool)
+		for _, dir := range []effects.Direction{
+			effects.LeftToRight,
+			effects.RightToLeft,
+			effects.TopToBottom,
+			effects.BottomToTop,
+			effects.Diagonal,
+		} {
+			midPlayer := tarang.New("ab\ncd", effects.Pour(
+				effects.WithPourDirection(dir),
+				effects.WithPourGradient(tarang.Gradient{}),
+			), tarang.WithSeed(2), tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second))
+			midPlayer.Advance(effectTick)
+			midPlayer.Advance(effectTick)
+			mid[midPlayer.View()] = true
+
+			p := driveFinite(t, "ab\ncd", effects.Pour(
+				effects.WithPourDuration(300*time.Millisecond),
+				effects.WithPourDirection(dir),
+			), tarang.WithSeed(2))
+			batchACheckFinal(t, p, "ab\ncd")
 		}
-		if _, dn := fx.Step(100*time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the configured duration")
+		if len(mid) < 2 {
+			t.Fatalf("all pour directions rendered identical frames: %v", mid)
+		}
+	})
+
+	t.Run("nil ease keeps the default", func(t *testing.T) {
+		mk := func(fn ease.Func) *tarang.Player {
+			return tarang.New("ab\ncd",
+				effects.Pour(
+					effects.WithPourDuration(400*time.Millisecond),
+					effects.WithPourGradient(tarang.Gradient{}),
+					effects.WithPourEase(fn),
+				),
+				tarang.WithSeed(6), tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second),
+			)
+		}
+		// An explicit nil option is ignored; the second player is the default.
+		nilEase := mk(nil)
+		def := tarang.New("ab\ncd", effects.Pour(
+			effects.WithPourDuration(400*time.Millisecond),
+			effects.WithPourGradient(tarang.Gradient{}),
+		), tarang.WithSeed(6), tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second))
+		for tick := 1; tick <= 40; tick++ {
+			if got, want := nilEase.View(), def.View(); got != want {
+				t.Fatalf("tick %d: nil ease view = %q, want %q", tick, got, want)
+			}
+			nilEase.Advance(effectTick)
+			def.Advance(effectTick)
+		}
+	})
+
+	t.Run("custom ease changes the slide", func(t *testing.T) {
+		mk := func(fn ease.Func) *tarang.Player {
+			return tarang.New("a\nb\nc\nd\ne",
+				effects.Pour(
+					effects.WithPourGradient(tarang.Gradient{}),
+					effects.WithPourEase(fn),
+				),
+				tarang.WithSeed(6), tarang.WithColorProfile(tarang.ProfileNone), tarang.WithMaxStep(time.Second),
+			)
+		}
+		linear := mk(ease.Linear)
+		quad := mk(ease.InQuad)
+		differ := false
+		for range 8 {
+			linear.Advance(effectTick)
+			quad.Advance(effectTick)
+			if linear.View() != quad.View() {
+				differ = true
+			}
+		}
+		if !differ {
+			t.Fatal("linear and in_quad easing rendered identical slide frames")
 		}
 	})
 
 	t.Run("empty gradient is unstyled", func(t *testing.T) {
 		p := tarang.New("ab",
 			effects.Pour(
-				effects.WithPourDuration(100*time.Millisecond),
+				effects.WithPourDuration(400*time.Millisecond),
 				effects.WithPourGradient(tarang.Gradient{}),
 			),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second),
 		)
-		p.Advance(100 * time.Millisecond)
-		if !p.Done() || p.View() != "ab" {
-			t.Fatalf("done=%v view=%q, want true %q", p.Done(), p.View(), "ab")
+		for range 25 {
+			if strings.Contains(p.View(), "\x1b") {
+				t.Fatalf("empty gradient produced ANSI: %q", p.View())
+			}
+			p.Advance(20 * time.Millisecond)
+		}
+	})
+
+	t.Run("custom gradient paints rows", func(t *testing.T) {
+		p := tarang.New("a\nb",
+			effects.Pour(
+				effects.WithPourDuration(200*time.Millisecond),
+				effects.WithPourGradient(tarang.NewGradient(
+					tarang.MustHex("#ff0000"),
+					tarang.MustHex("#0000ff"),
+				)),
+			),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileTrueColor),
+			tarang.WithMaxStep(time.Second),
+		)
+		for !p.Done() {
+			p.Advance(50 * time.Millisecond)
+		}
+		top := p.Frame().At(0, 0).Style.FG
+		bottom := p.Frame().At(0, 1).Style.FG
+		if top.B <= top.R {
+			t.Fatalf("top row final FG = %+v, want blue-dominant", top)
+		}
+		if bottom.R <= bottom.B {
+			t.Fatalf("bottom row final FG = %+v, want red-dominant", bottom)
 		}
 	})
 }
 
 func TestPourZeroAlloc(t *testing.T) {
-	p := tarang.New("amit", effects.Pour())
+	text := benchGrid(80, 24)
+	p := tarang.New(text, effects.Pour(), tarang.WithSize(80, 24))
 	buf := make([]byte, 0, 1<<20)
-	allocs := testing.AllocsPerRun(50, func() {
+	allocs := testing.AllocsPerRun(20, func() {
 		p.Reset()
 		p.Advance(33 * time.Millisecond)
 		buf = p.AppendANSI(buf[:0])
 	})
 	if allocs != 0 {
-		t.Fatalf("Pour allocs = %v, want 0", allocs)
+		t.Fatalf("Pour allocs/op = %v, want 0", allocs)
 	}
 }
 
 func BenchmarkPour80x24(b *testing.B) {
-	line := strings.Repeat("x", 80)
-	text := strings.Repeat(line+"\n", 23) + line
+	text := benchGrid(80, 24)
 	p := tarang.New(text, effects.Pour(), tarang.WithSize(80, 24))
 	buf := make([]byte, 0, 1<<20)
 

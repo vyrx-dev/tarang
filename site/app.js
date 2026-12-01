@@ -288,8 +288,8 @@
     }
     container.replaceChildren();
     return window.TarangPlayer.create(container, effect.cast, {
-      cols: effect.width || 72,
-      rows: effect.height || 18,
+      cols: effect.width || 76,
+      rows: effect.height || 24,
       loop: true,
       autoPlay: !skipAutoPlay,
       posterFinal: skipAutoPlay,
@@ -595,9 +595,6 @@
       syncCardPlayback(rec);
     }
 
-    if (effectGrid) {
-      effectGrid.classList.toggle("is-two-col", visibleCount > 0 && visibleCount <= 2);
-    }
     if (emptyState) emptyState.hidden = visibleCount > 0;
   }
 

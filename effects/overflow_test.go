@@ -101,6 +101,33 @@ func TestOverflowEdgeCases(t *testing.T) {
 		}
 	})
 
+	t.Run("tiny bounds", func(t *testing.T) {
+		for _, tc := range []struct {
+			w, h int
+			text string
+			want string
+		}{
+			{1, 1, "a", "a"},
+			{2, 1, "ab", "ab"},
+			{1, 2, "a\nb", "a\nb"},
+		} {
+			fx := effects.Overflow()
+			target := tarang.ParseTarget(tc.text, tc.w, tc.h)
+			f := tarang.NewFrame(tc.w, tc.h)
+			fx.Init(target, 3)
+			for range 600 {
+				_, done := fx.Step(25*time.Millisecond, f)
+				checkWideCellInvariant(t, f)
+				if done {
+					break
+				}
+			}
+			if got := f.PlainString(); got != tc.want {
+				t.Fatalf("%dx%d final = %q, want %q", tc.w, tc.h, got, tc.want)
+			}
+		}
+	})
+
 	t.Run("cycles clamp and empty gradient", func(t *testing.T) {
 		p := tarang.New("ab\ncd",
 			effects.Overflow(
@@ -119,6 +146,85 @@ func TestOverflowEdgeCases(t *testing.T) {
 		}
 		if strings.Contains(p.View(), "\x1b") {
 			t.Fatalf("final view contains ANSI: %q", p.View())
+		}
+	})
+}
+
+func TestOverflowNativeAndDuration(t *testing.T) {
+	t.Run("zero duration matches default at 60 fps", func(t *testing.T) {
+		target := tarang.ParseTarget("hello\nworld", 10, 5)
+		def := effects.Overflow()
+		zero := effects.Overflow(effects.WithOverflowDuration(0))
+		def.Init(target, 11)
+		zero.Init(target, 11)
+		fd := tarang.NewFrame(10, 5)
+		fz := tarang.NewFrame(10, 5)
+		step := time.Second / 60
+		for frame := range 4000 {
+			cd, dd := def.Step(step, fd)
+			cz, dz := zero.Step(step, fz)
+			if cd != cz || dd != dz || fd.PlainString() != fz.PlainString() {
+				t.Fatalf("frame %d diverged: default=(%v,%v) zero=(%v,%v)", frame, cd, dd, cz, dz)
+			}
+			if dd {
+				return
+			}
+		}
+		t.Fatal("default Overflow did not finish within 4000 frames")
+	})
+
+	t.Run("explicit duration scales completion", func(t *testing.T) {
+		fx := effects.Overflow(effects.WithOverflowDuration(2 * time.Second))
+		target := tarang.ParseTarget("ab\ncd", 2, 2)
+		f := tarang.NewFrame(2, 2)
+		fx.Init(target, 1)
+		if _, done := fx.Step(1999*time.Millisecond, f); done {
+			t.Fatal("finished before the configured 2s duration")
+		}
+		if _, done := fx.Step(time.Millisecond, f); !done {
+			t.Fatal("did not finish at the configured 2s duration")
+		}
+		if got := f.PlainString(); got != "ab\ncd" {
+			t.Fatalf("final plain = %q, want %q", got, "ab\ncd")
+		}
+	})
+}
+
+func TestOverflowOptions(t *testing.T) {
+	t.Run("cycles clamp to one pass", func(t *testing.T) {
+		run := func(cycles int) string {
+			p := tarang.New("ab\ncd",
+				effects.Overflow(
+					effects.WithOverflowDuration(300*time.Millisecond),
+					effects.WithOverflowCycles(cycles),
+				),
+				tarang.WithSeed(5),
+				tarang.WithMaxStep(100*time.Millisecond),
+			)
+			p.Advance(100 * time.Millisecond)
+			return p.View()
+		}
+		if got, want := run(0), run(1); got != want {
+			t.Fatalf("WithOverflowCycles(0) = %q, want clamped %q", got, want)
+		}
+	})
+
+	t.Run("custom gradient settles", func(t *testing.T) {
+		g := tarang.NewGradient(tarang.RGB(9, 8, 7))
+		p := tarang.New("ab",
+			effects.Overflow(
+				effects.WithOverflowDuration(300*time.Millisecond),
+				effects.WithOverflowGradient(g),
+			),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(time.Second),
+		)
+		p.Advance(300 * time.Millisecond)
+		if !p.Done() {
+			t.Fatal("effect did not finish at the configured duration")
+		}
+		if !strings.Contains(p.View(), "38;2;9;8;7") {
+			t.Fatalf("final view missing custom gradient: %q", p.View())
 		}
 	})
 }

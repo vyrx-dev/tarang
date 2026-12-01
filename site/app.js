@@ -64,6 +64,66 @@
   const saveData = Boolean(navigator.connection && navigator.connection.saveData);
   const skipAutoPlay = reducedMotion || saveData;
 
+  const SCROLL_SPY_KEYS = new Set([
+    "ArrowDown",
+    "ArrowUp",
+    "End",
+    "Home",
+    "PageDown",
+    "PageUp",
+    " ",
+    "Spacebar",
+  ]);
+
+  // Sidebar jumps scroll programmatically. Lock the scroll spy until that scroll
+  // settles so intermediate cards and headings do not flash through the highlight.
+  const scrollSpyLock = (() => {
+    let locked = false;
+    let timer = 0;
+
+    const release = () => {
+      locked = false;
+      clearTimeout(timer);
+      timer = 0;
+    };
+
+    const releaseOnManualScroll = (event) => {
+      if (event.type === "keydown") {
+        const el = event.target;
+        if (
+          el &&
+          (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)
+        ) {
+          return;
+        }
+        if (!SCROLL_SPY_KEYS.has(event.key)) return;
+      }
+      release();
+    };
+
+    const releaseOnPageScrollEnd = (event) => {
+      if (event.target === document) release();
+    };
+
+    document.addEventListener("scrollend", releaseOnPageScrollEnd, { passive: true });
+    window.addEventListener("wheel", releaseOnManualScroll, { passive: true });
+    window.addEventListener("touchstart", releaseOnManualScroll, { passive: true });
+    window.addEventListener("pointerdown", releaseOnManualScroll, { passive: true });
+    document.addEventListener("keydown", releaseOnManualScroll);
+
+    return {
+      lock(delay = 900) {
+        locked = true;
+        clearTimeout(timer);
+        timer = setTimeout(release, delay);
+      },
+      release,
+      get locked() {
+        return locked;
+      },
+    };
+  })();
+
   const state = {
     section: "showcase",
     docSlug: "overview",
@@ -562,6 +622,7 @@
       button.type = "button";
       button.textContent = rec.fx.title;
       button.addEventListener("click", () => {
+        scrollSpyLock.lock();
         preferred = rec;
         setCurrent(rec);
         rec.card.focus({ preventScroll: true });
@@ -579,6 +640,7 @@
         if (entry.isIntersecting) visible.add(entry.target);
         else visible.delete(entry.target);
       }
+      if (scrollSpyLock.locked) return;
       // A jump can land beside another card or stop at the end of the page.
       if (preferred && !preferred.card.hidden && visible.has(preferred.card)) {
         setCurrent(preferred);
@@ -876,6 +938,24 @@
     const links = [];
     const fragment = document.createDocumentFragment();
 
+    const setCurrent = (activeLink) => {
+      for (const link of links) {
+        const active = link === activeLink;
+        link.classList.toggle("is-active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    };
+
+    const activate = (link) => {
+      scrollSpyLock.lock();
+      setCurrent(link);
+    };
+
+    const activateById = (id) => {
+      activate(links.find((link) => link.dataset.target === id));
+    };
+
     for (const heading of headings) {
       const titleText = heading.textContent.trim();
       const base = slugify(titleText) || "section";
@@ -896,6 +976,7 @@
       anchor.setAttribute("aria-label", `Jump to ${titleText}`);
       anchor.addEventListener("click", (e) => {
         e.preventDefault();
+        activateById(id);
         navigateToHeading(page.slug, id);
       });
       heading.append(anchor);
@@ -908,6 +989,7 @@
       if (heading.tagName === "H3") a.classList.add("toc-h3");
       a.addEventListener("click", (e) => {
         e.preventDefault();
+        activate(a);
         navigateToHeading(page.slug, id);
       });
       li.append(a);
@@ -927,6 +1009,7 @@
           if (entry.isIntersecting) visible.add(entry.target.id);
           else visible.delete(entry.target.id);
         }
+        if (scrollSpyLock.locked) return;
         let activeId = null;
         for (const heading of headings) {
           if (visible.has(heading.id)) {
@@ -935,9 +1018,7 @@
           }
         }
         if (!activeId) return;
-        for (const link of links) {
-          link.classList.toggle("is-active", link.dataset.target === activeId);
-        }
+        setCurrent(links.find((link) => link.dataset.target === activeId));
       },
       { rootMargin: "-88px 0px -68% 0px", threshold: 0 }
     );

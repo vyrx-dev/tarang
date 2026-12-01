@@ -50,17 +50,10 @@ func TestSwarmFlightColor(t *testing.T) {
 	found := false
 	for !p.Done() && !found {
 		p.Advance(10 * time.Millisecond)
-		for y := range p.Frame().Height() {
-			for x := range p.Frame().Width() {
-				c := p.Frame().At(x, y)
-				if c.Style.FG == flight {
-					found = true
-				}
-			}
-		}
+		found = frameHasColor(p.Frame(), flight)
 	}
 	if !found {
-		t.Fatal("expected a glyph in the custom swarm color during flight")
+		t.Fatal("expected a glyph in the custom swarm flash color during flight")
 	}
 }
 
@@ -188,42 +181,96 @@ func TestSwarmEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("non-positive duration keeps default", func(t *testing.T) {
-		fx := effects.Swarm(effects.WithSwarmDuration(0))
-		f := tarang.NewFrame(2, 1)
-		fx.Init(tarang.ParseTarget("ab", 2, 1), 1)
-		if _, dn := fx.Step(1599*time.Millisecond, f); dn {
-			t.Fatal("finished before the 1600ms default duration")
+	t.Run("zero duration keeps native 60 FPS timing", func(t *testing.T) {
+		newPlayer := func(fx tarang.Effect) *tarang.Player {
+			return tarang.New("amit", fx,
+				tarang.WithSeed(7),
+				tarang.WithColorProfile(tarang.ProfileNone),
+				tarang.WithMaxStep(time.Second),
+			)
 		}
-		if _, dn := fx.Step(time.Millisecond, f); !dn {
-			t.Fatal("did not finish at the 1600ms default duration")
+		def := newPlayer(effects.Swarm())
+		zero := newPlayer(effects.Swarm(effects.WithSwarmDuration(0)))
+		for step := 0; ; step++ {
+			if def.Done() != zero.Done() {
+				t.Fatalf("step %d: done default=%v zero=%v", step, def.Done(), zero.Done())
+			}
+			if def.View() != zero.View() {
+				t.Fatalf("step %d: views differ", step)
+			}
+			if def.Done() {
+				break
+			}
+			if step > 4000 {
+				t.Fatal("effect did not finish")
+			}
+			def.Advance(time.Second / 60)
+			zero.Advance(time.Second / 60)
+		}
+		if got := def.Frame().PlainString(); got != "amit" {
+			t.Fatalf("final text = %q, want %q", got, "amit")
+		}
+	})
+
+	t.Run("explicit duration scales the timeline", func(t *testing.T) {
+		d := 300 * time.Millisecond
+		p := tarang.New("amit",
+			effects.Swarm(effects.WithSwarmDuration(d)),
+			tarang.WithSeed(1),
+			tarang.WithColorProfile(tarang.ProfileNone),
+			tarang.WithMaxStep(d),
+		)
+		p.Advance(d - time.Millisecond)
+		if p.Done() {
+			t.Fatal("finished before the explicit duration")
+		}
+		p.Advance(time.Millisecond)
+		if !p.Done() {
+			t.Fatal("did not finish at the explicit duration")
+		}
+		if got := p.Frame().PlainString(); got != "amit" {
+			t.Fatalf("final text = %q, want %q", got, "amit")
 		}
 	})
 
 	t.Run("empty gradient settles unstyled", func(t *testing.T) {
+		d := 300 * time.Millisecond
 		p := tarang.New("ab",
 			effects.Swarm(
-				effects.WithSwarmDuration(100*time.Millisecond),
+				effects.WithSwarmDuration(d),
 				effects.WithSwarmGradient(tarang.Gradient{}),
 			),
-			tarang.WithMaxStep(100*time.Millisecond),
+			tarang.WithMaxStep(d),
 		)
-		p.Advance(100 * time.Millisecond)
+		p.Advance(d)
+		if !p.Done() {
+			t.Fatal("effect did not finish")
+		}
 		if strings.Contains(p.View(), "\x1b") {
 			t.Fatalf("settled view contains ANSI: %q", p.View())
 		}
 	})
 }
 
-func BenchmarkSwarm80x24(b *testing.B) {
-	text := benchGrid(80, 24)
-	p := tarang.New(text, effects.Swarm(), tarang.WithSize(80, 24))
-	buf := make([]byte, 0, 1<<20)
+func TestSwarmOptions(t *testing.T) {
+	t.Run("custom gradient settles", func(t *testing.T) {
+		d := 300 * time.Millisecond
+		g := tarang.NewGradient(tarang.RGB(7, 6, 5))
+		p := tarang.New("ab",
+			effects.Swarm(effects.WithSwarmDuration(d), effects.WithSwarmGradient(g)),
+			tarang.WithSeed(1),
+			tarang.WithMaxStep(d),
+		)
+		p.Advance(d)
+		if !p.Done() {
+			t.Fatal("effect did not finish")
+		}
+		if !strings.Contains(p.View(), "38;2;7;6;5") {
+			t.Fatalf("final view missing custom gradient: %q", p.View())
+		}
+	})
+}
 
-	b.ReportAllocs()
-	for b.Loop() {
-		p.Reset()
-		p.Advance(33 * time.Millisecond)
-		buf = p.AppendANSI(buf[:0])
-	}
+func BenchmarkSwarm80x24(b *testing.B) {
+	benchmarkBatchF(b, effects.Swarm())
 }

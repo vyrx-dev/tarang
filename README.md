@@ -10,8 +10,6 @@
 
 ---
 
-Give it a string and an effect, then draw each frame from your own loop or a Bubble Tea v2 app.
-
 ## Install
 
 Use Go 1.24 or later. Run this in your Go module.

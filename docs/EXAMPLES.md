@@ -55,9 +55,13 @@ go run ./examples/splash
 go run ./examples/showcase
 ```
 
+You can also `cd` into any example directory and run `go run .`; see the
+[examples README](../adapters/bubbletea/examples/README.md) for the per-directory
+commands.
+
 - [Basic](../adapters/bubbletea/examples/basic/main.go) embeds a banner that can replay on `r`.
 - [Splash](../adapters/bubbletea/examples/splash/main.go) animates a header over a menu that stays interactive. To build a multi-stage splash, use the sequence above as the model's effect and use the [completion lifecycle](INTEGRATION.md#finish-a-splash-or-switch-effects) to reveal the next screen.
-- [Showcase](../adapters/bubbletea/examples/showcase/main.go) populates a picker from `effects.Names()` and replaces the active model on selection.
+- [Showcase](../adapters/bubbletea/examples/showcase/main.go) browses every built-in effect in an animated gallery and switches the active effect as you navigate.
 
 ## Write a custom effect
 

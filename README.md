@@ -43,6 +43,14 @@ func main() {
 }
 ```
 
+## Showcase
+
+See every effect in an interactive terminal gallery:
+
+```sh
+cd adapters/bubbletea && go run ./examples/showcase
+```
+
 ## Documentation
 
 - [Getting started](docs/GETTING-STARTED.md) walks through the first animation and the frame loop.

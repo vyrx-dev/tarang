@@ -157,16 +157,16 @@ func (m model) View() tea.View {
 
 	body := make([]string, 0, 24)
 	logoPad := padFor(bannerWidth)
-	for _, line := range strings.Split(m.banner.View(), "\n") {
+	for line := range strings.SplitSeq(m.banner.View(), "\n") {
 		body = append(body, logoPad+line)
 	}
 
 	body = append(body, "")
 
 	gridPad := padFor(gridCols*(2+nameWidth) + (gridCols-1)*2)
-	for r := 0; r < gridRows; r++ {
+	for r := range gridRows {
 		var line strings.Builder
-		for c := 0; c < gridCols; c++ {
+		for c := range gridCols {
 			if c > 0 {
 				line.WriteString("  ")
 			}

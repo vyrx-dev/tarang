@@ -1,11 +1,16 @@
-<p align="center" class="readme-logo">
-  <img src="docs/banner.svg" alt="Tarang" width="272">
-</p>
+<div align="center">
 
-<p align="center">
-  Tarang is a Go library for animating text in terminals.<br>
-  Give it a string and an effect, then draw each frame from your own loop or a Bubble Tea v2 app.
-</p>
+# tarang
+
+**Animation library for terminal UIs**
+
+<img src="assets/tarang.gif" alt="Tarang terminal animation demo" width="846">
+
+</div>
+
+---
+
+Give it a string and an effect, then draw each frame from your own loop or a Bubble Tea v2 app.
 
 ## Install
 
